@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ON동네 화면 구성</title>
+<meta name="claude:search" content="실종자 수색 서비스 ON동네의 화면 구성 프로토타입입니다. 왼쪽 페이지 목록에서 화면을 고르면 휴대폰 틀 안에 시작(카카오 로그인), 홈, 실종자 상세(3D 인상착의), 수색 지도, 수색 중, 제보, 마이페이지, 관리자 화면이 나타납니다. 앱 와이어프레임, 목업, 화면 설계서에 가깝습니다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+/* VOICE: 조용하고 믿음직한 공공 서비스, 급할 때만 주황이 켜짐
+   IDEA: 화면 설계서 보드, 왼쪽 목차와 오른쪽 실제 휴대폰
+   PICTURE: 가운데 휴대폰 안에서 돌아가는 실제 화면, 3D 인물과 구역 지도
+   COLOUR: 흰 바탕, 짙은 잉크, 경보 주황 하나, 상태용 청록
+   TYPE: Pretendard 네 단계, LAYOUT: 목록 | 휴대폰 | 페이지 설명, 600px 아래는 세로로 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#121316);--card:light-dark(#fff,#1c1e22);--ink:light-dark(#16181d,#eceae4);--mute:light-dark(#6b6e76,#9b9ea6);--line:light-dark(#e3e1da,#2c2f35);--on:#ff5a1f;--onbg:light-dark(#fff1ea,#3a2117);--ok:#12a594;--okbg:light-dark(#e3f6f2,#133630);--go:#e8a317;--gobg:light-dark(#fdf3da,#3a2f12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.top h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+.top h1 b{color:var(--on)}
+.top p{margin:0 0 24px;color:var(--mute)}
+.board{display:grid;grid-template-columns:230px minmax(0,auto) minmax(0,1fr);gap:28px;align-items:start}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;min-height:44px;box-sizing:border-box}
+.nav button:hover{background:var(--card)}
+.nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
+.nav button:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+.nav .n{font-size:13px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:1px solid currentColor;opacity:.7;flex:none}
+.nav small{display:block;font-size:13px;opacity:.65}
+.nav .grp{font-size:13px;color:var(--mute);margin:12px 12px 2px}
+.phone{width:340px;height:690px;background:#0d0e10;border-radius:44px;padding:12px;box-shadow:0 30px 60px -30px rgba(0,0,0,.45)}
+.phone.wide{width:620px;height:460px;border-radius:18px}
+.scr{width:100%;height:100%;background:var(--card);border-radius:34px;overflow:hidden auto;position:relative}
+.phone.wide .scr{border-radius:10px}
+.info{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.info h2{margin:0 0 4px;font-size:22px}
+.info .route{font-size:13px;color:var(--mute);margin-bottom:14px}
+.info h3{font-size:15px;margin:18px 0 6px}
+.info ul{margin:0;padding-left:18px}.info li{margin:3px 0}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:99px;background:var(--onbg);color:var(--on);margin:2px 4px 2px 0}
+.tag.t{background:var(--okbg);color:var(--ok)}
+@media(max-width:1000px){.board{grid-template-columns:200px minmax(0,1fr)}.info{grid-column:1/-1}}
+@media(max-width:640px){.board{grid-template-columns:minmax(0,1fr)}.nav{flex-direction:row;overflow-x:auto;padding-bottom:4px}.nav .grp,.nav small{display:none}.nav button{flex:none}.phone{width:min(340px,100%);margin:0 auto}.phone.wide{width:100%;height:520px}}
+</style>
+<div class="wrap">
+<header class="top"><h1><b>ON</b>동네 화면 구성</h1><p>실종경보가 뜨면 내 주변 시민이 함께 찾는 서비스. 왼쪽에서 페이지를 고르면 휴대폰 안에서 화면을 눌러볼 수 있어요. 인물·장소는 모두 예시예요.</p></header>
+<div class="board">
+<nav class="nav" id="nav" aria-label="페이지 목록"></nav>
+<div class="phone" id="phone"><div class="scr" id="scr"></div></div>
+<aside class="info" id="info" aria-live="polite"></aside>
+</div>
+</div>
+
+<style>
+.s{padding:22px 18px 90px;font-size:15px}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.bar b{font-size:17px}
+.ttl{font-size:22px;font-weight:700;line-height:1.25;margin:4px 0 6px}
+.sub{color:var(--mute);font-size:13px}
+.btn{display:block;width:100%;border:0;border-radius:14px;min-height:50px;font-weight:700;background:var(--ink);color:var(--bg);cursor:pointer;margin-top:10px}
+.btn.on{background:var(--on);color:#fff}.btn.g{background:var(--bg);color:var(--ink)}.btn.r{background:#d92d20;color:#fff}
+.card{border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0;cursor:pointer;background:var(--card)}
+.alert{background:var(--onbg);color:var(--on);border-radius:14px;padding:12px 14px;font-weight:700;font-size:14px;display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--on);animation:p 1.4s infinite}
+@keyframes p{50%{opacity:.25}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{font-size:13px;padding:5px 10px;border-radius:99px;background:var(--bg)}
+.chip i{font-style:normal;color:var(--mute);margin-right:4px}
+.map{border-radius:16px;overflow:hidden;background:light-dark(#e9efe9,#1d2622);position:relative}
+.map svg{display:block;width:100%;height:auto}
+.tab{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;border-top:1px solid var(--line);background:var(--card);padding:8px 0 14px;font-size:12px;color:var(--mute)}
+.tab span{cursor:pointer;text-align:center;min-width:56px}.tab .a{color:var(--ink);font-weight:700}
+.row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.big{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.range{display:flex;gap:6px;margin:8px 0}.range button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;cursor:pointer}
+.range button.a{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.up{border:1.5px dashed var(--line);border-radius:14px;padding:26px;text-align:center;color:var(--mute);font-size:14px}
+textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);color:var(--ink);min-height:80px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;padding:16px 18px 22px;box-shadow:0 -10px 30px rgba(0,0,0,.15)}
+#three{height:230px;border-radius:16px;background:light-dark(#eef0f3,#23262c);position:relative}
+#three canvas{display:block;width:100%;height:100%}
+#three small{position:absolute;left:10px;top:8px;font-size:12px;color:var(--mute)}
+.lg{display:flex;gap:10px;font-size:12px;color:var(--mute);margin:8px 0}.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl td,.tbl th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.kpi div{background:var(--bg);border-radius:10px;padding:10px}.kpi b{display:block;font-size:22px}
+.kpi span{font-size:12px;color:var(--mute)}
+.lb{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}.in{width:100%;font:inherit;font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--card);color:var(--ink)}.in:focus,textarea:focus{outline:2px solid var(--on);outline-offset:1px}
+.raw{font-size:13px;background:var(--bg);border-radius:10px;padding:10px;color:var(--mute)}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const P=[
+{id:'onboard',g:'시작',t:'시작 (카카오 로그인)',d:'위치 권한·반경·로그인',uc:['UC-01','UC-02'],
+ why:'앱을 열면 처음 보이는 화면. 위치 권한 안내와 알림 반경 선택, 카카오 로그인을 한 화면에 모았어요. "카카오로 시작하기"를 누르면 바로 홈으로 가요.',
+ items:['서비스 이름과 한 줄 소개','위치 권한 안내','알림 반경 선택 (1·2·3·5km)','카카오로 시작하기 버튼'],
+ api:['GET /oauth2/authorization/kakao','POST /auth/kakao (JWT 발급)','PUT /users/me/radius']},
+{id:'home',g:'시민',t:'홈',d:'내 주변 진행 중인 경보',uc:['UC-03','UC-05'],
+ why:'앱을 열면 보이는 첫 화면. 반경 안에서 진행 중인 실종경보를 지도와 카드로 보여줘요.',
+ items:['진행 중 경보 배너','내 위치와 반경 원이 그려진 지도','경보 카드 (경과 시간, 거리, 참여 인원)','하단 탭 (홈·수색·제보·마이)'],
+ api:['GET /alerts?lat&lng&radius']},
+{id:'detail',g:'시민',t:'실종자 상세',d:'3D 인상착의와 경보 원문',uc:['UC-04','UC-12','UC-13'],
+ why:'푸시 알림을 누르면 열리는 화면. LLM이 경보 문장에서 뽑은 인상착의를 3D 인물로 보여줘요.',
+ items:['3D 인상착의 뷰어 (드래그로 회전)','추출된 인상착의 칩','실종 경보 원문 (LLM 입력)','마지막 목격 위치','수색 참여하기 버튼'],
+ api:['GET /alerts/{id}','GET /alerts/{id}/appearance']},
+{id:'map',g:'시민',t:'수색 지도',d:'구역별 수색 인원과 참여',uc:['UC-05','UC-06'],
+ why:'실종 지점 주변을 격자 구역으로 나눠 구역마다 몇 명이 보고 있는지 실시간으로 보여줘요. 구역은 선점이 아니라서 이미 사람이 있는 곳도 함께 들어갈 수 있고, 사람이 적은 구역을 먼저 추천해요.',
+ items:['구역 격자 (참여 인원별 색: 0명·1~2명·3명 이상)','실시간 인원 반영 (WebSocket)','구역 바텀시트 (현재 인원, 함께 수색하기)','사람이 적은 구역 추천 (선택 제한 없음)'],
+ api:['GET /alerts/{id}/zones','POST /zones/{id}/join','WS /ws/alerts/{id}']},
+{id:'search',g:'시민',t:'수색 중',d:'GPS 경로와 발견 시 행동',uc:['UC-07','UC-08','UC-09'],
+ why:'구역을 맡은 뒤 실제로 걷는 동안 보는 화면. 이동 경로가 기록되고, 발견하면 바로 112로 연결돼요.',
+ items:['경과 시간·이동 거리','내 구역과 GPS 경로','제보하기 버튼','112 신고 연결 버튼','수색 종료 (구역 완료 처리)'],
+ api:['POST /searches/{id}/track','PATCH /searches/{id}/finish']},
+{id:'report',g:'시민',t:'제보하기',d:'사진·위치·설명 제출',uc:['UC-08'],
+ why:'비슷한 사람을 봤을 때 남기는 제보. 위치와 시각은 자동으로 채워지고, 제보는 관리자와 경찰에 전달돼요.',
+ items:['사진 첨부','위치·시각 자동 입력','설명 입력','제출 후 112 안내'],
+ api:['POST /alerts/{id}/reports']},
+{id:'my',g:'시민',t:'마이페이지',d:'수색 기록과 설정',uc:['UC-02','UC-10'],
+ why:'내가 참여한 수색 기록과 알림 설정을 모아 둔 화면.',
+ items:['누적 참여 횟수·시간','수색 기록 목록','알림 반경·푸시 설정','로그아웃'],
+ api:['GET /users/me/searches','PUT /users/me/settings']},
+{id:'admin',g:'관리자',t:'관리자 대시보드',d:'경보·제보 모니터링',uc:['UC-11','UC-15','UC-16','UC-17'],
+ why:'PC로 보는 관리 화면. 경보 수집 상태, 구역별 참여 현황, 들어온 제보를 확인하고 부적절한 제보를 숨겨요.',
+ items:['진행 중 경보·참여자 수 요약','경보 수집 스케줄러 상태','제보 목록과 숨김 처리','경보 종료 시 데이터 삭제 기록'],
+ api:['GET /admin/alerts','PATCH /admin/reports/{id}']}
+];
+
+const tab=(a)=>`<div class="tab">${[['home','홈'],['map','수색'],['report','제보'],['my','마이']].map(([k,l])=>`<span data-go="${k}" class="${a===k?'a':''}">${l}</span>`).join('')}</div>`;
+
+const homeMap=`<div class="map"><svg viewBox="0 0 300 200" aria-label="내 주변 지도">
+<g style="stroke:light-dark(#cfd8cf,#2c3832)" stroke-width="10" fill="none"><path d="M0 60H300M0 140H300M80 0V200M200 0V200"/></g>
+<circle cx="150" cy="100" r="80" fill="rgba(255,90,31,.08)" stroke="#ff5a1f" stroke-dasharray="4 4"/>
+<circle cx="150" cy="100" r="7" fill="#2f6fed" stroke="#fff" stroke-width="3"/>
+<g transform="translate(212 58)"><circle r="14" fill="#ff5a1f" opacity=".25"/><circle r="7" fill="#ff5a1f"/></g>
+<text x="12" y="190" font-size="11" style="fill:var(--mute)">반경 2km</text></svg></div>`;
+
+const zones=[0,0,1,2,0,0,0,1,3,4,1,0,2,3,0,5,1,0,0,1,4,2,0,0,0,0,1,2,0,0,0,0,0,0,0,0];
+const lv=n=>n===0?'d':n<3?'g':'o';
+const zc={d:['var(--card)','0명'],g:['#e8a317','1~2명'],o:['#12a594','3명 이상']};
+const zoneMap=(sel)=>`<div class="map"><svg viewBox="0 0 300 300" aria-label="수색 구역 지도">
+${zones.map((n,i)=>{const z=lv(n),x=6+(i%6)*48,y=6+Math.floor(i/6)*48;return `<rect data-z="${i}" x="${x}" y="${y}" width="44" height="44" rx="6" style="fill:${zc[z][0]}" fill-opacity="${z==='d'?1:.75}" stroke="${i===sel?'#ff5a1f':'transparent'}" stroke-width="3" style="cursor:pointer"/>`}).join('')}
+<g transform="translate(150 150)"><circle r="9" fill="#ff5a1f" stroke="#fff" stroke-width="3"/></g></svg></div>
+<div class="lg">${Object.values(zc).map(([c,l])=>`<span><i style="background:${c};border:1px solid var(--line)"></i>${l}</span>`).join('')}<span><i style="background:#ff5a1f"></i>실종 지점</span></div>`;
+
+const S={
+onboard:()=>`<div class="s" style="padding-top:60px"><div style="font-size:44px;font-weight:800;line-height:1"><span style="color:var(--on)">ON</span>동네</div>
+<p class="sub" style="font-size:15px;margin:10px 0 30px">우리 동네에 실종경보가 뜨면<br>이웃이 함께 찾아요</p>
+<div class="card" style="cursor:default"><b>위치 권한이 필요해요</b><div class="sub">반경 안의 실종경보만 알려드려요. 위치는 수색 중에만 기록돼요.</div></div>
+<div style="margin-top:18px;font-weight:700">알림 받을 반경</div>
+<div class="range">${['1km','2km','3km','5km'].map((r,i)=>`<button class="${i===1?'a':''}" data-r>${r}</button>`).join('')}</div>
+<button class="btn" style="background:#fee500;color:#191919;margin-top:26px" data-go="home">카카오로 시작하기</button></div>`,
+home:()=>`<div class="s"><div class="bar"><b>역삼동</b><span class="sub">알림 반경 2km</span></div>
+<div class="alert"><span class="dot"></span>진행 중인 실종경보 1건 · 1.2km</div>
+<div style="margin:12px 0">${homeMap}</div>
+<div class="card" data-go="detail"><div style="display:flex;justify-content:space-between"><b>김○○ (남, 78세)</b><span class="sub">32분 전</span></div>
+<div class="sub">회색 점퍼 · 검정 바지 · 흰 운동화</div><div class="chips"><span class="tag">1.2km</span><span class="tag t">38명 수색 중</span></div></div>
+<div class="card" style="opacity:.6"><div style="display:flex;justify-content:space-between"><b>이○○ (여, 9세)</b><span class="sub">어제</span></div><div class="sub">발견 완료 · 경보 해제</div></div>
+</div>${tab('home')}`,
+detail:()=>`<div class="s"><div class="bar"><span data-go="home" style="cursor:pointer">← 뒤로</span><span class="tag">32분 전 발생</span></div>
+<div class="ttl">김○○ (남, 78세)</div><div class="sub">역삼동 ○○공원 인근 · 치매 증상 있음</div>
+<div id="three" style="margin-top:12px"><small>3D 인상착의 · 드래그해서 돌려보기</small></div>
+<div class="chips">${[['키','170cm'],['체형','마른 편'],['상의','회색 점퍼'],['하의','검정 바지'],['신발','흰 운동화'],['특징','안경']].map(([k,v])=>`<span class="chip"><i>${k}</i>${v}</span>`).join('')}</div>
+<details><summary class="sub" style="cursor:pointer">경보 원문 (LLM 분석 전)</summary><div class="raw" style="margin-top:6px">[실종경보] 역삼동 ○○공원 인근에서 배회 중 실종된 김○○ 씨(남, 78세)를 찾습니다. 170cm, 마른 체형, 회색 점퍼, 검정 바지, 흰 운동화, 안경 착용.</div></details>
+<button class="btn on" data-go="map">수색 참여하기</button></div>`,
+map:(sel=15)=>`<div class="s"><div class="bar"><span data-go="detail" style="cursor:pointer">← 김○○</span><span class="sub">실시간 · 38명</span></div>
+<div class="ttl" style="font-size:19px">수색할 구역을 골라주세요</div><div class="sub" style="margin-bottom:8px">여러 명이 같은 구역을 함께 볼 수 있어요</div>${zoneMap(sel)}</div>
+<div class="sheet" style="bottom:62px"><b>D-4 구역</b> <span class="sub">· 실종 지점에서 120m · 약 2만㎡</span>
+<div class="sub" id="zinfo">지금 5명이 수색 중이에요</div><button class="btn on" data-go="search">여기는 내가 볼게요</button></div>${tab('map')}`,
+search:()=>`<div class="s"><div class="bar"><b>D-4 구역 수색 중</b><span class="tag t">기록 중</span></div><div class="sub" style="margin-top:-8px">이 구역에서 나 포함 6명이 함께 수색 중</div>
+<div style="display:flex;gap:24px;margin:6px 0 12px"><div><div class="big" id="clk">12:34</div><div class="sub">경과 시간</div></div><div><div class="big">0.8<small style="font-size:18px">km</small></div><div class="sub">이동 거리</div></div></div>
+<div class="map"><svg viewBox="0 0 300 220" aria-label="내 이동 경로"><rect x="40" y="30" width="220" height="160" rx="10" fill="rgba(232,163,23,.18)" stroke="#e8a317"/>
+<path d="M60 170 L60 60 L120 60 L120 160 L180 160 L180 60 L230 60 L230 120" fill="none" stroke="#2f6fed" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="230" cy="120" r="7" fill="#2f6fed" stroke="#fff" stroke-width="3"/></svg></div>
+<button class="btn r">112 신고 연결 (발견했어요)</button><button class="btn" data-go="report">비슷한 사람 제보하기</button><button class="btn g" data-go="my">수색 종료</button></div>`,
+report:()=>`<div class="s"><div class="bar"><span data-go="search" style="cursor:pointer">← 뒤로</span><b>제보하기</b><span></span></div>
+<label class="up" style="display:block;cursor:pointer">사진 추가 (선택)<input type="file" accept="image/*" hidden></label>
+<div class="row"><span class="sub">위치</span><span>역삼동 ○○길 12 (자동)</span></div>
+<div class="row"><span class="sub">시각</span><span>오후 3:42 (자동)</span></div>
+<p style="font-weight:700;margin:16px 0 6px">무엇을 봤나요?</p><textarea id="ta" placeholder="예: 회색 점퍼 입은 할아버지가 버스정류장 쪽으로 걸어갔어요"></textarea>
+<div id="msg" class="sub" style="min-height:20px"></div>
+<button class="btn on" id="send">제보 보내기</button><p class="sub">급한 상황이면 112에 바로 신고하세요.</p></div>${tab('report')}`,
+my:()=>`<div class="s"><div class="bar"><b>마이</b><span class="sub">설정</span></div>
+<div class="card" style="cursor:default;display:flex;gap:20px"><div><div class="big" style="font-size:30px">7회</div><div class="sub">수색 참여</div></div><div><div class="big" style="font-size:30px">5시간</div><div class="sub">누적 수색</div></div></div>
+<p style="font-weight:700;margin:18px 0 4px">수색 기록</p>
+${[['12월 10일','김○○ · D-4 구역','진행 중'],['11월 28일','이○○ · B-2 구역','발견'],['11월 3일','박○○ · C-5 구역','경보 해제']].map(r=>`<div class="row"><span>${r[0]}<br><span class="sub">${r[1]}</span></span><span class="tag ${r[2]==='진행 중'?'':'t'}">${r[2]}</span></div>`).join('')}
+<p style="font-weight:700;margin:18px 0 4px">알림 반경</p><div class="range">${['1km','2km','3km','5km'].map((r,i)=>`<button class="${i===1?'a':''}" data-r>${r}</button>`).join('')}</div></div>${tab('my')}`,
+admin:()=>`<div class="s" style="padding:18px 22px"><div class="bar"><b><span style="color:var(--on)">ON</span>동네 관리자</b><span class="sub">스케줄러 정상 · 1분 전 수집</span></div>
+<div class="kpi">${[['1','진행 중 경보'],['38','수색 참여자'],['17/36','사람이 간 구역'],['3','새 제보']].map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+<table class="tbl"><thead><tr><th>시각</th><th>경보</th><th>제보 내용</th><th>처리</th></tr></thead><tbody>
+${[['15:42','김○○','버스정류장 쪽으로 걸어감','경찰 전달'],['15:31','김○○','편의점 앞에서 봤어요 (사진)','확인 중'],['15:20','김○○','광고성 글','숨김']].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+};
+
+const nav=document.getElementById('nav'),scr=document.getElementById('scr'),ph=document.getElementById('phone'),info=document.getElementById('info');
+let g='';nav.innerHTML=P.map((p,i)=>{const h=p.g!==g?`<div class="grp">${p.g}</div>`:'';g=p.g;return h+`<button data-p="${p.id}"><span class="n">${i+1}</span><span>${p.t}<small>${p.d}</small></span></button>`}).join('');
+
+let rid=0,tick=0;
+function show(id){
+  const p=P.find(x=>x.id===id)||P[1];
+  cancelAnimationFrame(rid);clearInterval(tick);
+  ph.classList.toggle('wide',id==='admin');
+  scr.innerHTML=S[p.id]();scr.scrollTop=0;
+  nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.p===p.id));
+  info.innerHTML=`<h2>${p.t}</h2><div class="route">${p.uc.map(u=>`<span class="tag t">${u}</span>`).join('')}</div><p style="margin:0">${p.why}</p>
+  <h3>화면 구성 요소</h3><ul>${p.items.map(i=>`<li>${i}</li>`).join('')}</ul><h3>필요한 API (예시)</h3><ul>${p.api.map(a=>`<li><code>${a}</code></li>`).join('')}</ul>`;
+  if(location.hash!=='#'+p.id)history.replaceState(null,'','#'+p.id);
+  if(p.id==='detail')three();
+  if(p.id==='search'){let s=754;const c=document.getElementById('clk');tick=setInterval(()=>{s++;c.textContent=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`},1000)}
+}
+nav.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)show(b.dataset.p)});
+scr.addEventListener('click',e=>{
+  const go=e.target.closest('[data-go]');if(go){show(go.dataset.go);return}
+  const r=e.target.closest('[data-r]');if(r){r.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('a',x===r));return}
+  const z=e.target.closest('[data-z]');if(z){const i=+z.dataset.z;scr.innerHTML=S.map(i);const sh=scr.querySelector('.sheet');const n=zones[i];
+    sh.querySelector('b').textContent=`${'ABCDEF'[Math.floor(i/6)]}-${i%6+1} 구역`;
+    sh.querySelector('#zinfo').textContent=n===0?'아직 아무도 없어요 · 먼저 가 주시면 좋아요':n<3?`지금 ${n}명이 수색 중이에요 · 함께 볼 수 있어요`:`지금 ${n}명이 수색 중이에요 · 사람이 적은 구역도 둘러봐 주세요`;return}
+  if(e.target.id==='send'){const t=document.getElementById('ta'),m=document.getElementById('msg');
+    if(!t.value.trim()){m.style.color='#d92d20';m.textContent='본 내용을 한 줄이라도 적어주세요';return}
+    m.style.color='var(--ok)';m.textContent='제보가 접수됐어요 (예시 화면이라 실제로 전송되지는 않아요)';t.value=''}
+});
+scr.addEventListener('input',e=>{if(e.target.id==='ta')document.getElementById('msg').textContent='';});
+
+function three(){
+  const box=document.getElementById('three');if(!box||!window.THREE)return;
+  const W=box.clientWidth,H=box.clientHeight,T=THREE;
+  const r=new T.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));r.setSize(W,H);box.appendChild(r.domElement);
+  const sc=new T.Scene(),cam=new T.PerspectiveCamera(32,W/H,.1,50);cam.position.set(0,1.05,4.4);cam.lookAt(0,.95,0);
+  sc.add(new T.HemisphereLight(0xffffff,0x888888,.9));const dl=new T.DirectionalLight(0xffffff,.7);dl.position.set(2,3,3);sc.add(dl);
+  const m=c=>new T.MeshStandardMaterial({color:c,roughness:.8}),man=new T.Group();
+  const add=(geo,c,x,y,z)=>{const o=new T.Mesh(geo,m(c));o.position.set(x,y,z);man.add(o);return o};
+  add(new T.SphereGeometry(.17,24,16),0xe0b48f,0,1.62,0);
+  add(new T.TorusGeometry(.07,.012,8,20),0x222222,-.07,1.64,.15);add(new T.TorusGeometry(.07,.012,8,20),0x222222,.07,1.64,.15);
+  add(new T.CylinderGeometry(.24,.22,.62,20),0x8a8d93,0,1.15,0);
+  [-.32,.32].forEach(x=>{const a=add(new T.CylinderGeometry(.07,.06,.6,12),0x8a8d93,x,1.12,0);a.rotation.z=x>0?-.08:.08;add(new T.SphereGeometry(.065,12,8),0xe0b48f,x*1.05,.8,0)});
+  [-.11,.11].forEach(x=>{add(new T.CylinderGeometry(.095,.085,.72,12),0x24262b,x,.48,0);add(new T.BoxGeometry(.16,.08,.28),0xf2f2f2,x,.06,.04)});
+  sc.add(man);
+  const fl=new T.Mesh(new T.CircleGeometry(.6,32),m(0xd5d8dd));fl.rotation.x=-Math.PI/2;sc.add(fl);
+  let rot=0,drag=null;
+  r.domElement.addEventListener('pointerdown',e=>{drag=e.clientX;r.domElement.setPointerCapture(e.pointerId)});
+  r.domElement.addEventListener('pointermove',e=>{if(drag!==null){rot+=(e.clientX-drag)*.01;drag=e.clientX}});
+  r.domElement.addEventListener('pointerup',()=>drag=null);
+  const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const loop=()=>{if(drag===null&&!still)rot+=.008;man.rotation.y=rot;r.render(sc,cam);rid=requestAnimationFrame(loop)};loop();
+}
+show((location.hash||'#home').slice(1));
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+}
+</script>
+</body>
+</html>

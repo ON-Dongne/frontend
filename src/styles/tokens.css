@@ -1,0 +1,24 @@
+/* docs/prototype.html 의 색·폰트를 그대로 옮김 */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f3ef, #121316);
+  --card: light-dark(#fff, #1c1e22);
+  --ink: light-dark(#16181d, #eceae4);
+  --mute: light-dark(#6b6e76, #9b9ea6);
+  --line: light-dark(#e3e1da, #2c2f35);
+
+  --on: #ff5a1f; /* 경보 */
+  --onbg: light-dark(#fff1ea, #3a2117);
+  --ok: #12a594; /* 상태 */
+  --okbg: light-dark(#e3f6f2, #133630);
+  --go: #e8a317; /* 구역 1~2명 */
+  --gobg: light-dark(#fdf3da, #3a2f12);
+  --danger: #d92d20; /* 112 */
+  --me: #2f6fed; /* 내 위치 */
+  --kakao: #fee500;
+
+  --radius: 14px;
+  --radius-lg: 16px;
+  --tap: 44px;
+  --font: Pretendard, system-ui, sans-serif;
+}

@@ -1,93 +1,91 @@
-# frontend
+# ON동네 frontend
 
+> 실종경보가 뜨면 내 주변 시민이 함께 찾는 수색 서비스 — 모바일 웹앱(PWA)
 
+현재 단계는 **프로토타입**이다. 서버 없이 목 데이터로 화면 8개가 동작한다.
 
-## Getting started
+## 실행
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Node.js 22.18 이상이 필요하다.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://lab.ssafy.com/s16/a11/project/finalproject/03_team/frontend.git
-git branch -M master
-git push -uf origin master
+```bash
+cp .env.example .env
+npm install
+npm run dev
 ```
 
-## Integrate with your tools
+| 명령 | 설명 |
+| --- | --- |
+| `npm run dev` | 개발 서버 |
+| `npm run build` | 배포용 빌드 (`dist/`) |
+| `npm run preview` | 빌드 결과 미리보기 |
+| `npm run lint` | 코드 검사 (oxlint + eslint) |
+| `npm run format` | 코드 정렬 (prettier) |
 
-* [Set up project integrations](https://lab.ssafy.com/s16/a11/project/finalproject/03_team/frontend/-/settings/integrations)
+## 환경 변수
 
-## Collaborate with your team
+| 이름 | 기본값 | 설명 |
+| --- | --- | --- |
+| `VITE_USE_MOCK` | `true` | `true`면 `src/mocks` 데이터 사용, `false`면 서버 호출 |
+| `VITE_API_BASE_URL` | `/api` | 백엔드 API 주소 |
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## 화면
 
-## Test and Deploy
+| 화면 | 주소 | 내용 |
+| --- | --- | --- |
+| 시작 | `/onboard` | 위치 권한 안내, 알림 반경 선택, 카카오 로그인 |
+| 홈 | `/` | 반경 안의 진행 중인 실종경보 |
+| 실종자 상세 | `/alerts/:id` | 3D 인상착의, 인상착의 칩, 경보 원문 |
+| 수색 지도 | `/alerts/:id/zones` | 구역별 수색 인원, 구역 참여 |
+| 수색 중 | `/alerts/:id/searching` | 경과 시간, 112 신고, 제보, 수색 종료 |
+| 제보하기 | `/alerts/:id/report` | 사진·위치·설명으로 목격 제보 |
+| 마이페이지 | `/my` | 수색 기록, 알림 반경 변경 |
+| 관리자 | `/admin` | 현황 요약, 제보 처리 |
 
-Use the built-in continuous integration in GitLab.
+화면 디자인 기준은 [`docs/prototype.html`](docs/prototype.html)이다. 진행 상태는 [`docs/screens.md`](docs/screens.md)에 있다.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+## 기술 스택
 
-***
+| 구분 | 사용 |
+| --- | --- |
+| 프레임워크 | Vue 3 (JavaScript, `<script setup>`) |
+| 빌드 | Vite |
+| 라우팅·상태 | Vue Router, Pinia |
+| PWA | vite-plugin-pwa |
+| 스타일 | CSS (`src/styles/tokens.css`의 색·폰트 변수) |
 
-# Editing this README
+지도(카카오 지도)와 3D(Three.js)는 아직 연동하지 않았다. 각각 `MapPlaceholder`, `Figure3DPlaceholder` 컴포넌트를 교체하면 된다.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+## 폴더 구조
 
-## Suggestions for a good README
+```
+src/
+├── api/          서버 호출 함수. 모든 호출은 client.js의 request()를 거친다
+├── mocks/        목 데이터 (ERD 구조)
+├── views/        화면 (1화면 = 1파일)
+├── layouts/      MobileLayout(하단 탭), AdminLayout(PC)
+├── components/   common/ alert/ search/
+├── stores/       user(알림 반경), search(현재 경보·수색 세션)
+├── composables/  useTimer, useGeolocation
+├── utils/        시간·인물 표기
+└── styles/       tokens.css, main.css
+docs/
+├── prototype.html  화면 시안
+├── screens.md      화면 목록과 진행 상태
+└── api-draft.md    API 초안
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## 백엔드 연동
 
-## Name
-Choose a self-explaining name for your project.
+1. 프론트가 부르는 API 목록은 [`docs/api-draft.md`](docs/api-draft.md)에 있다. 응답 예시는 `src/mocks`를 참고한다.
+2. 응답 필드 이름은 ERD 컬럼명을 camelCase로 바꾼 것이다 (`last_seen_addr` → `lastSeenAddr`).
+3. 백엔드가 준비되면 `.env`에서 `VITE_USE_MOCK=false`로 바꾼다. 화면 코드는 고치지 않는다.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+## 관련 저장소
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+- 기획·설계 산출물: `../artifact` (요구사항, 유스케이스, ERD, WBS)
+- 백엔드: `../backend` (Spring Boot)
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+## 브랜치
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+`master`에서 직접 작업하지 않고 `feature/<기능>` 브랜치에서 작업한다. 비슷한 기능의 브랜치가 있으면 그 브랜치를 이어서 쓴다.
