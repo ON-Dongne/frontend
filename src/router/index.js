@@ -50,7 +50,18 @@ const router = createRouter({
     {
       path: '/admin',
       component: AdminLayout,
-      children: [{ path: '', name: 'admin', component: () => import('@/views/AdminView.vue') }],
+      children: [
+        {
+          path: '',
+          name: 'admin',
+          component: () => import('@/views/admin/AdminDashboardView.vue'),
+        },
+        {
+          path: 'alerts/new',
+          name: 'admin-test-alert',
+          component: () => import('@/views/admin/TestAlertView.vue'),
+        },
+      ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

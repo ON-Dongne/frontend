@@ -42,6 +42,7 @@ npm run dev
 | 제보하기 | `/alerts/:id/report` | 사진·위치·설명으로 목격 제보 |
 | 마이페이지 | `/my` | 수색 기록, 알림 반경 변경 |
 | 관리자 | `/admin` | 현황 요약, 제보 처리 |
+| 테스트 경보 | `/admin/alerts/new` | 시연·개발용 실종경보 만들기, 해제 |
 
 화면 디자인 기준은 [`docs/prototype.html`](docs/prototype.html)이다. 진행 상태는 [`docs/screens.md`](docs/screens.md)에 있다.
 

@@ -11,7 +11,8 @@
 | 5 | 수색 중 (경과·거리·112·종료) | `/alerts/:id/searching` | SearchingView | SRC-04, RPT-02, PRV-02 | ✅ |
 | 6 | 제보하기 | `/alerts/:id/report` | ReportView | RPT-01, RPT-02 | ✅ |
 | 7 | 마이페이지 | `/my` | MyView | MEM-02, MEM-04 | ✅ |
-| 8 | 관리자 대시보드 | `/admin` | AdminView | ALT-03, ADM-01, ADM-02 | ✅ |
+| 8 | 관리자 대시보드 | `/admin` | admin/AdminDashboardView | ADM-01, ADM-02 | ✅ |
+| 9 | 관리자 테스트 경보 | `/admin/alerts/new` | admin/TestAlertView | ALT-03, ALT-04 | ✅ |
 
 ## 화면 흐름
 
@@ -31,7 +32,7 @@
 ## 시안과 다른 점
 
 - 해제된 경보 카드: 실종자 이름 대신 장소만 표시 (PRV-01)
-- 관리자: 제보 처리 상태를 선택 박스로 변경. 테스트 경보 등록(ALT-03) 폼은 시안에 없어 미구현
+- 관리자: 제보 처리 상태를 선택 박스로 변경
 - 수색 중: 이동 거리는 고정값 (SRC-05 전)
 
 ## 공통

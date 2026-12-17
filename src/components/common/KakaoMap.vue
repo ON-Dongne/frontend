@@ -2,6 +2,7 @@
 // 카카오 지도. SDK를 못 불러오면(키 없음·도메인 미등록·오프라인) 회색 지도와 slot 내용을 대신 보여준다.
 // markers: [{ lat, lng, type: 'alert' | 'me' }]
 // zones: ZONES 행 (centerLat, centerLng, sizeM, searcherCount) → 사각형으로 그린다
+// pick: 지도를 누르면 { lat, lng }
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { loadKakaoMap, offsetMeters } from '@/utils/kakaoMap'
 import MapPlaceholder from './MapPlaceholder.vue'
@@ -16,7 +17,7 @@ const props = defineProps({
   zones: { type: Array, default: () => [] },
   selectedId: { type: Number, default: null },
 })
-const emit = defineEmits(['select-zone'])
+const emit = defineEmits(['select-zone', 'pick'])
 
 const el = ref(null)
 const failed = ref(false)
@@ -93,6 +94,9 @@ onMounted(async () => {
   }
   if (!el.value) return
   map = new kakao.maps.Map(el.value, { center: latLng(props.center), level: props.level })
+  kakao.maps.event.addListener(map, 'click', (e) =>
+    emit('pick', { lat: e.latLng.getLat(), lng: e.latLng.getLng() }),
+  )
   draw()
 })
 

@@ -29,3 +29,16 @@ export function offsetMeters({ lat, lng }, northM, eastM) {
   const dLng = eastM / (111320 * Math.cos((lat * Math.PI) / 180))
   return { lat: lat + dLat, lng: lng + dLng }
 }
+
+// 좌표 → 주소 (도로명 우선). SDK를 못 쓰면 null
+export async function addressOf({ lat, lng }) {
+  const kakao = await loadKakaoMap().catch(() => null)
+  if (!kakao?.maps.services) return null
+  return new Promise((resolve) => {
+    new kakao.maps.services.Geocoder().coord2Address(lng, lat, (result, status) => {
+      if (status !== kakao.maps.services.Status.OK || !result[0]) return resolve(null)
+      const { road_address: road, address } = result[0]
+      resolve(road?.address_name ?? address?.address_name ?? null)
+    })
+  })
+}

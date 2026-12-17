@@ -19,27 +19,27 @@ const changeStatus = (r, status) => {
 </script>
 
 <template>
-  <p v-if="summary" class="sub">
-    스케줄러 {{ summary.schedulerOk ? '정상' : '오류' }} ·
-    {{ timeAgo(summary.lastCollectedAt) }} 수집
-  </p>
+  <div class="top">
+    <p v-if="summary" class="sub">
+      스케줄러 {{ summary.schedulerOk ? '정상' : '오류' }} ·
+      {{ timeAgo(summary.lastCollectedAt) }} 수집
+    </p>
+    <RouterLink :to="{ name: 'admin-test-alert' }" class="new">+ 테스트 경보 보내기</RouterLink>
+  </div>
 
   <div v-if="summary" class="kpi">
     <div>
-      <b>{{ summary.activeAlerts }}</b
-      ><span>진행 중 경보</span>
+      <b>{{ summary.activeAlerts }}</b><span>진행 중 경보</span>
     </div>
     <div>
-      <b>{{ summary.searchers }}</b
-      ><span>수색 참여자</span>
+      <b>{{ summary.searchers }}</b><span>수색 참여자</span>
     </div>
     <div>
       <b>{{ summary.visitedZones }}/{{ summary.totalZones }}</b
       ><span>사람이 간 구역</span>
     </div>
     <div>
-      <b>{{ summary.newReports }}</b
-      ><span>새 제보</span>
+      <b>{{ summary.newReports }}</b><span>새 제보</span>
     </div>
   </div>
 
@@ -74,6 +74,24 @@ const changeStatus = (r, status) => {
 </template>
 
 <style scoped>
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.new {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--on);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
 .kpi {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
