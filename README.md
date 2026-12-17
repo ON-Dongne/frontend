@@ -55,8 +55,9 @@ npm run dev
 | PWA | vite-plugin-pwa |
 | 스타일 | CSS (`src/styles/tokens.css`의 색·폰트 변수) |
 | 지도 | 카카오 지도 JavaScript SDK (`KakaoMap`) |
+| 3D | Three.js (`Figure3D`) |
 
-카카오 키가 없거나 지도를 못 불러오면 회색 지도로 대신 보인다. 키에 등록된 도메인은 `http://localhost:5173`뿐이라 다른 주소에서는 지도가 뜨지 않는다. 3D(Three.js)는 아직 연동하지 않았다. `Figure3DPlaceholder` 컴포넌트를 교체하면 된다.
+카카오 키가 없거나 지도를 못 불러오면 회색 지도로 대신 보인다. 키에 등록된 도메인은 `http://localhost:5173`뿐이라 다른 주소에서는 지도가 뜨지 않는다.
 
 ## 폴더 구조
 

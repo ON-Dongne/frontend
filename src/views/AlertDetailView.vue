@@ -6,7 +6,7 @@ import { useSearchStore } from '@/stores/search'
 import { personLabel, timeAgo, TARGET_TYPE } from '@/utils/format'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
-import Figure3DPlaceholder from '@/components/alert/Figure3DPlaceholder.vue'
+import Figure3D from '@/components/alert/Figure3D.vue'
 import AppearanceChips from '@/components/alert/AppearanceChips.vue'
 
 const route = useRoute()
@@ -41,7 +41,7 @@ const join = () => router.push({ name: 'zone-map', params: { id: route.params.id
     <h1 class="ttl">{{ personLabel(alert.missingPerson) }}</h1>
     <p class="sub">{{ alert.lastSeenAddr }} · {{ TARGET_TYPE[alert.missingPerson.targetType] }}</p>
 
-    <Figure3DPlaceholder class="mt" :appearance="alert.appearance" />
+    <Figure3D class="mt" :appearance="alert.appearance" />
     <AppearanceChips :appearance="alert.appearance" />
 
     <details>
