@@ -75,18 +75,17 @@ src/
 docs/
 ├── prototype.html  화면 시안
 ├── screens.md      화면 목록과 진행 상태
-└── api-draft.md    API 초안
 ```
 
 ## 백엔드 연동
 
-1. 프론트가 부르는 API 목록은 [`docs/api-draft.md`](docs/api-draft.md)에 있다. 응답 예시는 `src/mocks`를 참고한다.
+1. API 목록은 `../artifact/02_design/api.md`에 있다. 요청·응답 예시는 노션 API 명세 DB에 있다.
 2. 응답 필드 이름은 ERD 컬럼명을 camelCase로 바꾼 것이다 (`last_seen_addr` → `lastSeenAddr`).
 3. 백엔드가 준비되면 `.env`에서 `VITE_USE_MOCK=false`로 바꾼다. 화면 코드는 고치지 않는다.
 
 ## 관련 저장소
 
-- 기획·설계 산출물: `../artifact` (요구사항, 유스케이스, ERD, WBS)
+- 기획·설계 산출물: `../artifact` (요구사항, 유스케이스, ERD, API 명세, WBS)
 - 백엔드: `../backend` (Spring Boot)
 
 ## 브랜치

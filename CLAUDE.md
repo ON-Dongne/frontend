@@ -11,7 +11,7 @@
 | WBS | `../artifact/03_schedule/wbs.md` |
 | 화면 시안 | `docs/prototype.html` |
 | 화면 목록·진행 상태 | `docs/screens.md` |
-| API 초안 | `docs/api-draft.md` |
+| API 명세 | `../artifact/02_design/api.md` (예시는 노션 API 명세) |
 
 `../artifact`는 별도 저장소. frontend와 같은 상위 폴더에 있어야 한다.
 
@@ -48,7 +48,7 @@ src/
 
 - 화면은 `docs/prototype.html`을 기준으로 만든다.
 - 데이터는 `src/api` 함수로만 가져온다. view에서 mocks를 직접 import하지 않는다.
-- 새 API가 필요하면 `src/api`에 함수와 mock을 추가하고 `docs/api-draft.md`에 적는다.
+- 새 API가 필요하면 `src/api`에 함수와 mock을 추가하고 `../artifact/02_design/api.md`와 노션 API 명세에 함께 적는다.
 - API JSON 필드는 camelCase, 이름은 ERD 컬럼을 따른다 (`last_seen_addr` → `lastSeenAddr`).
 - 지도는 `KakaoMap`(키가 없거나 실패하면 `MapPlaceholder`로 대신), 3D는 `Figure3D`(Three.js, 상세 화면에서만 불러온다).
 - 색은 tokens.css 변수만 쓴다. 카카오 지도·Three.js처럼 CSS 변수를 못 받는 곳만 tokens.css 값을 그대로 옮겨 쓴다.
