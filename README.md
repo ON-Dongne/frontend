@@ -28,6 +28,7 @@ npm run dev
 | --- | --- | --- |
 | `VITE_USE_MOCK` | `true` | `true`면 `src/mocks` 데이터 사용, `false`면 서버 호출 |
 | `VITE_API_BASE_URL` | `/api` | 백엔드 API 주소 |
+| `VITE_KAKAO_JS_KEY` | 없음 | 카카오 지도 JavaScript 키. 없으면 회색 지도로 대신 보인다 |
 
 ## 화면
 
@@ -53,8 +54,9 @@ npm run dev
 | 라우팅·상태 | Vue Router, Pinia |
 | PWA | vite-plugin-pwa |
 | 스타일 | CSS (`src/styles/tokens.css`의 색·폰트 변수) |
+| 지도 | 카카오 지도 JavaScript SDK (`KakaoMap`) |
 
-지도(카카오 지도)와 3D(Three.js)는 아직 연동하지 않았다. 각각 `MapPlaceholder`, `Figure3DPlaceholder` 컴포넌트를 교체하면 된다.
+카카오 키가 없거나 지도를 못 불러오면 회색 지도로 대신 보인다. 키에 등록된 도메인은 `http://localhost:5173`뿐이라 다른 주소에서는 지도가 뜨지 않는다. 3D(Three.js)는 아직 연동하지 않았다. `Figure3DPlaceholder` 컴포넌트를 교체하면 된다.
 
 ## 폴더 구조
 

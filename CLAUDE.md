@@ -50,8 +50,8 @@ src/
 - 데이터는 `src/api` 함수로만 가져온다. view에서 mocks를 직접 import하지 않는다.
 - 새 API가 필요하면 `src/api`에 함수와 mock을 추가하고 `docs/api-draft.md`에 적는다.
 - API JSON 필드는 camelCase, 이름은 ERD 컬럼을 따른다 (`last_seen_addr` → `lastSeenAddr`).
-- 지도는 `MapPlaceholder`, 3D는 `Figure3DPlaceholder`. 실제 연동하지 않는다.
-- 색은 tokens.css 변수만 쓴다. 하드코딩하지 않는다.
+- 지도는 `KakaoMap`(키가 없거나 실패하면 `MapPlaceholder`로 대신), 3D는 `Figure3DPlaceholder`. 3D는 아직 연동하지 않는다.
+- 색은 tokens.css 변수만 쓴다. 카카오 지도처럼 CSS 변수를 못 받는 곳만 tokens.css 값을 그대로 옮겨 쓴다.
 - 화면 공통 클래스(.bar .ttl .sub .card .row .big)는 main.css에 있다. 새로 만들기 전에 먼저 쓴다.
 - 360px 폭에서 깨지지 않아야 한다. 터치 영역은 최소 44px.
 - 요구사항 필수 항목만 다룬다. 추가·심화는 요청할 때만.

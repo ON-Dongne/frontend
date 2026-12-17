@@ -1,0 +1,154 @@
+<script setup>
+// 카카오 지도. SDK를 못 불러오면(키 없음·도메인 미등록·오프라인) 회색 지도와 slot 내용을 대신 보여준다.
+// markers: [{ lat, lng, type: 'alert' | 'me' }]
+// zones: ZONES 행 (centerLat, centerLng, sizeM, searcherCount) → 사각형으로 그린다
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { loadKakaoMap, offsetMeters } from '@/utils/kakaoMap'
+import MapPlaceholder from './MapPlaceholder.vue'
+
+const props = defineProps({
+  center: { type: Object, required: true },
+  level: { type: Number, default: 5 },
+  height: { type: Number, default: 200 },
+  label: { type: String, default: '' },
+  circleKm: { type: Number, default: 0 },
+  markers: { type: Array, default: () => [] },
+  zones: { type: Array, default: () => [] },
+  selectedId: { type: Number, default: null },
+})
+const emit = defineEmits(['select-zone'])
+
+const el = ref(null)
+const failed = ref(false)
+let kakao = null
+let map = null
+let drawn = [] // 지도에 올린 도형·오버레이 (다시 그릴 때 지운다)
+
+const COLOR = { on: '#ff5a1f', ok: '#12a594', go: '#e8a317', me: '#2f6fed' }
+const zoneFill = (n) => (n === 0 ? ['#ffffff', 0.35] : n < 3 ? [COLOR.go, 0.45] : [COLOR.ok, 0.45])
+
+const latLng = (p) => new kakao.maps.LatLng(p.lat, p.lng)
+
+function dot(type) {
+  const color = type === 'me' ? COLOR.me : COLOR.on
+  const size = type === 'me' ? 14 : 18
+  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`
+}
+
+function draw() {
+  if (!map) return
+  drawn.forEach((o) => o.setMap(null))
+  drawn = []
+
+  if (props.circleKm) {
+    drawn.push(
+      new kakao.maps.Circle({
+        map,
+        center: latLng(props.center),
+        radius: props.circleKm * 1000,
+        strokeWeight: 1,
+        strokeColor: COLOR.me,
+        strokeOpacity: 0.6,
+        fillColor: COLOR.me,
+        fillOpacity: 0.06,
+      }),
+    )
+  }
+
+  for (const z of props.zones) {
+    const c = { lat: z.centerLat, lng: z.centerLng }
+    const half = z.sizeM / 2
+    const [fillColor, fillOpacity] = zoneFill(z.searcherCount)
+    const selected = z.zoneId === props.selectedId
+    const rect = new kakao.maps.Rectangle({
+      map,
+      bounds: new kakao.maps.LatLngBounds(
+        latLng(offsetMeters(c, -half + 2, -half + 2)),
+        latLng(offsetMeters(c, half - 2, half - 2)),
+      ),
+      strokeWeight: selected ? 3 : 1,
+      strokeColor: selected ? COLOR.on : '#ffffff',
+      strokeOpacity: 1,
+      fillColor,
+      fillOpacity,
+      zIndex: selected ? 2 : 1,
+    })
+    kakao.maps.event.addListener(rect, 'click', () => emit('select-zone', z.zoneId))
+    drawn.push(rect)
+  }
+
+  for (const m of props.markers) {
+    drawn.push(
+      new kakao.maps.CustomOverlay({ map, position: latLng(m), content: dot(m.type), zIndex: 3 }),
+    )
+  }
+}
+
+onMounted(async () => {
+  try {
+    kakao = await loadKakaoMap()
+  } catch {
+    failed.value = true
+    return
+  }
+  if (!el.value) return
+  map = new kakao.maps.Map(el.value, { center: latLng(props.center), level: props.level })
+  draw()
+})
+
+watch(
+  () => [props.center, props.circleKm, props.markers, props.zones, props.selectedId],
+  () => draw(),
+  { deep: true },
+)
+watch(
+  () => [props.center.lat, props.center.lng, props.level],
+  () => {
+    if (!map) return
+    map.setLevel(props.level)
+    map.setCenter(latLng(props.center))
+  },
+)
+
+onBeforeUnmount(() => {
+  drawn.forEach((o) => o.setMap(null))
+  map = null
+})
+</script>
+
+<template>
+  <MapPlaceholder v-if="failed && $slots.default" :label="label">
+    <slot />
+  </MapPlaceholder>
+  <MapPlaceholder v-else-if="failed" :height="height" :label="label || '지도'" />
+  <div v-else class="wrap" :style="{ height: `${height}px` }">
+    <div ref="el" class="map"></div>
+    <span v-if="label" class="label">{{ label }}</span>
+  </div>
+</template>
+
+<style scoped>
+.wrap {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: light-dark(#e4e4e4, #2a2c30);
+}
+.map {
+  width: 100%;
+  height: 100%;
+}
+.label {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.9);
+  color: #16181d;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+</style>

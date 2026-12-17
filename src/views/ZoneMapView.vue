@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getAlert } from '@/api/alerts'
 import { getZones, joinZone } from '@/api/zones'
 import { useSearchStore } from '@/stores/search'
-import MapPlaceholder from '@/components/common/MapPlaceholder.vue'
+import KakaoMap from '@/components/common/KakaoMap.vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import ZoneGrid from '@/components/search/ZoneGrid.vue'
@@ -20,6 +20,7 @@ const selectedId = ref(16) // C-4
 const joining = ref(false)
 
 const selected = computed(() => zones.value.find((z) => z.zoneId === selectedId.value))
+const lastSeen = computed(() => ({ lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng }))
 
 // 실종 지점은 격자 정중앙
 const distanceM = (z) =>
@@ -65,9 +66,19 @@ async function join() {
   <h1 class="ttl" style="font-size: 19px">수색할 구역을 골라주세요</h1>
   <p class="sub">여러 명이 같은 구역을 함께 볼 수 있어요</p>
 
-  <MapPlaceholder class="mt" label="">
+  <KakaoMap
+    v-if="alert"
+    class="mt"
+    :center="lastSeen"
+    :level="5"
+    :height="320"
+    :zones="zones"
+    :selected-id="selectedId"
+    :markers="[{ ...lastSeen, type: 'alert' }]"
+    @select-zone="selectedId = $event"
+  >
     <ZoneGrid :zones="zones" :selected-id="selectedId" @select="selectedId = $event" />
-  </MapPlaceholder>
+  </KakaoMap>
   <ZoneLegend />
   <div class="spacer"></div>
 
