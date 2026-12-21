@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { getAlerts } from '@/api/alerts'
+import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
 import { personLabel, timeAgo } from '@/utils/format'
@@ -12,6 +13,7 @@ import AppTag from '@/components/common/AppTag.vue'
 const route = useRoute()
 const search = useSearchStore()
 const user = useUserStore()
+const { withoutEnded, markEnded } = useAlertFreshness()
 
 const alerts = ref([])
 const selectedId = ref(null)
@@ -42,7 +44,8 @@ function formatDistance(meters = 0) {
 async function loadAlerts() {
   loading.value = true
   try {
-    alerts.value = (await getAlerts({})) ?? []
+    // 상세나 수색에서 종료를 확인한 경보는 늦은 목록 응답에 섞여 와도 뺀다 (001 US3)
+    alerts.value = withoutEnded((await getAlerts({})) ?? [])
     // 로그인 복귀로 돌아왔으면 로그인 전에 고른 경보를 먼저 고른다 (1회 복귀)
     const requested = Number(
       route.query.alertId || search.lastFinishedSummary?.alertId || user.pendingStartAlertId,
@@ -64,6 +67,12 @@ async function loadAlerts() {
   } finally {
     loading.value = false
   }
+}
+
+// 수색 참여 중 해제를 알게 되면 종료 목록에 남기고 목록을 다시 받는다
+function onSearchFoundReleased(alertId) {
+  markEnded(alertId)
+  loadAlerts()
 }
 
 onMounted(loadAlerts)
@@ -128,7 +137,7 @@ onBeforeUnmount(() => {
         <p class="sub mt">{{ selectedAlert.lastSeenAddr }} · 합산 발길 밀집도는 다음 단계에서 연결됩니다.</p>
       </div>
 
-      <SearchJoinAction :alert-id="selectedAlert.alertId" :initial-alert="selectedAlert" @alert-released="loadAlerts" />
+      <SearchJoinAction :alert-id="selectedAlert.alertId" :initial-alert="selectedAlert" @alert-released="onSearchFoundReleased" />
     </template>
   </template>
 </template>
