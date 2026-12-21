@@ -11,6 +11,7 @@ import AppButton from '@/components/common/AppButton.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 import Figure3D from '@/components/alert/Figure3D.vue'
 import AppearanceChips from '@/components/alert/AppearanceChips.vue'
+import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
 
 const PLACEHOLDER = '/images/person-placeholder.svg'
 
@@ -88,7 +89,13 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
     <p class="source">출처: {{ alert.sourceLabel }}</p>
 
     <!-- 002 수색 시작, 004 제보·112 버튼이 들어갈 자리 (FR-017) -->
-    <div class="actions" data-slot="search-report-112"></div>
+    <div class="actions" data-slot="search-report-112">
+      <SearchJoinAction
+        :alert-id="alert.alertId"
+        :initial-alert="alert"
+        @alert-released="alert = null"
+      />
+    </div>
   </div>
 </template>
 

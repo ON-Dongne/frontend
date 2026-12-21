@@ -3,6 +3,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
+import { personLabel } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,6 +55,9 @@ const distanceLabel = computed(() => {
 })
 
 const targetLabel = computed(() => {
+  if (search.alertSummary?.missingPerson) {
+    return personLabel(search.alertSummary.missingPerson)
+  }
   if (search.alertSummary?.lastSeenAddr) return search.alertSummary.lastSeenAddr
   const id = search.session?.alertId ?? search.alertId
   return `경보 #${id}`

@@ -20,7 +20,7 @@ export async function getAlert(alertId) {
   try {
     return await request('GET', path, { mock: () => alertDetailMock(alertId) })
   } catch (e) {
-    if (e.message === `GET ${path} 404`) return null // client.js 오류 문구
+    if (e?.status === 404 || e?.message === `GET ${path} 404`) return null // client.js 404 응답
     throw e
   }
 }

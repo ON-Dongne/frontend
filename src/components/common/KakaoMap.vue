@@ -19,7 +19,7 @@ const props = defineProps({
   zones: { type: Array, default: () => [] },
   selectedId: { type: Number, default: null },
 })
-const emit = defineEmits(['select-zone', 'select-marker', 'pick'])
+const emit = defineEmits(['select-zone', 'select-marker', 'pick', 'ready'])
 
 const el = ref(null)
 const failed = ref(false)
@@ -123,6 +123,7 @@ onMounted(async () => {
     emit('pick', { lat: e.latLng.getLat(), lng: e.latLng.getLng() }),
   )
   draw()
+  emit('ready', { map, kakao })
 })
 
 watch(
@@ -152,6 +153,7 @@ onBeforeUnmount(() => {
   <MapPlaceholder v-else-if="failed" :height="height" :label="label || '지도'" />
   <div v-else class="wrap" :style="{ height: `${height}px` }">
     <div ref="el" class="map"></div>
+    <slot :map="map" :kakao="kakao" />
     <span v-if="label" class="label">{{ label }}</span>
   </div>
 </template>

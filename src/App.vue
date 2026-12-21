@@ -4,6 +4,7 @@ import { configureClientHooks } from '@/api/client'
 import { useUserStore } from '@/stores/user'
 import { useSearchStore } from '@/stores/search'
 import { useToastStore } from '@/stores/toast'
+import { useSearchTracker } from '@/composables/useSearchTracker'
 import ActiveSearchToast from '@/components/common/ActiveSearchToast.vue'
 import GlobalToast from '@/components/common/GlobalToast.vue'
 import LoginSheet from '@/components/common/LoginSheet.vue'
@@ -11,6 +12,7 @@ import LoginSheet from '@/components/common/LoginSheet.vue'
 const user = useUserStore()
 const search = useSearchStore()
 const toast = useToastStore()
+const tracker = useSearchTracker()
 
 function onAlertReleasedEvent(e) {
   const alertId = e?.detail?.alertId
@@ -19,13 +21,19 @@ function onAlertReleasedEvent(e) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   configureClientHooks({
     onUnauthorized: () => user.clearAuthFor401(),
     onToast: (message, tone) => toast.show(message, tone),
   })
-  user.restoreAuth()
   window.addEventListener('ondongne:alert-released', onAlertReleasedEvent)
+  const me = await user.restoreAuth()
+  if (me) {
+    const active = await search.restoreActiveSession()
+    if (active) {
+      await tracker.ensureTracking(active)
+    }
+  }
 })
 
 onBeforeUnmount(() => {
