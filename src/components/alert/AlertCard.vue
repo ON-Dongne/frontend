@@ -75,18 +75,23 @@ const outfitNote = computed(() => {
 }
 .head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
+  align-items: flex-start;
+  gap: 6px;
 }
+/* 이름이 길어도 성별·나이가 말줄임으로 잘리지 않게 줄을 바꾼다 (FR-024) */
 .name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.head :deep(.test) {
+  flex: none;
+  margin-top: 1px;
 }
 .when {
+  flex: none;
   margin-left: auto;
+  line-height: 1.6;
   white-space: nowrap;
 }
 .place {
@@ -99,5 +104,12 @@ const outfitNote = computed(() => {
   align-items: center;
   gap: 4px;
   margin-top: 8px;
+}
+/* AppTag는 한 줄이 기본이라 긴 착의 문구가 카드 밖으로 넘친다. 카드 안에서만 줄을 바꾼다 (FR-024) */
+.tags :deep(.tag) {
+  max-width: 100%;
+  border-radius: 12px; /* 한 줄일 때는 알약 모양 그대로, 두 줄이면 둥근 사각형 */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>
