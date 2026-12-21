@@ -30,7 +30,7 @@ onMounted(async () => {
   const me = await user.restoreAuth()
   if (me) {
     const active = await search.restoreActiveSession()
-    if (active) {
+    if (active && !search.pendingFinish) {
       await tracker.ensureTracking(active)
     }
   }
