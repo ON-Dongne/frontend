@@ -7,6 +7,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getAlerts } from '@/api/alerts'
 import { useUserStore } from '@/stores/user'
+import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { levelForRadius } from '@/utils/kakaoMap'
 import { personLabel } from '@/utils/format'
@@ -19,24 +20,27 @@ const router = useRouter()
 const user = useUserStore()
 const { coords, denied, locate } = useGeolocation()
 
-const alerts = ref([])
+const { begin, isLatest, withoutEnded } = useAlertFreshness()
+
+// 서버 응답을 그대로 그리지 않고, 종료를 확인한 경보를 뺀 alerts만 그린다 (US3)
+const received = ref([])
+const alerts = computed(() => withoutEnded(received.value))
 const loading = ref(true)
 const failed = ref(false)
 const located = ref(false)
 
 // 늦게 도착한 앞 요청의 응답이 뒤 요청의 결과를 덮지 않게 마지막 요청만 반영한다
-let lastRequest = 0
 async function load(params) {
-  const mine = ++lastRequest
+  const seq = begin()
   try {
     const data = await getAlerts(params)
-    if (mine !== lastRequest) return
-    alerts.value = data ?? []
+    if (!isLatest(seq)) return
+    received.value = data ?? []
     failed.value = false
   } catch {
-    if (mine === lastRequest) failed.value = true
+    if (isLatest(seq)) failed.value = true
   } finally {
-    if (mine === lastRequest) loading.value = false
+    if (isLatest(seq)) loading.value = false
   }
 }
 

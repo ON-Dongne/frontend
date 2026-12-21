@@ -4,6 +4,7 @@
 import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getAlert } from '@/api/alerts'
+import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useSearchStore } from '@/stores/search'
 import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/format'
 import AppTag from '@/components/common/AppTag.vue'
@@ -17,26 +18,30 @@ const PLACEHOLDER = '/images/person-placeholder.svg'
 
 const route = useRoute()
 const search = useSearchStore()
+const { begin, isLatest, isEnded, markEnded } = useAlertFreshness()
 const alert = ref(null)
 const loading = ref(true)
 const failed = ref(false)
 const photoFailed = ref(false)
 
+// 들어올 때마다 다시 요청하고, 응답이 오기 전에는 이전 경보를 지워 둔다 (US3)
 async function load() {
   const id = route.params.id
+  const seq = begin()
   alert.value = null
   loading.value = true
   failed.value = false
   photoFailed.value = false
   try {
     const data = await getAlert(id)
-    if (id !== route.params.id) return
+    if (!data) markEnded(id) // 늦게 온 404라도 종료된 사실은 남긴다
+    if (!isLatest(seq) || isEnded(id)) return
     alert.value = data
-    if (data) search.alertId = data.alertId
+    search.alertId = data.alertId
   } catch {
-    if (id === route.params.id) failed.value = true
+    if (isLatest(seq)) failed.value = true
   } finally {
-    if (id === route.params.id) loading.value = false
+    if (isLatest(seq)) loading.value = false
   }
 }
 watch(() => route.params.id, load, { immediate: true })
