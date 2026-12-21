@@ -1,17 +1,21 @@
 <script setup>
-// S-02 경보 상세 (001 US2, FR-015~017). 로그인 없이 연다.
-// 배치는 스토리보드 v2 S-02를 따른다: 사진·기본 정보 → 3D → 착의 칩 → 원문 → 출처 → 하단 버튼 자리
-import { ref, computed, watch } from 'vue'
+// S-02 경보 상세 (001 US2, FR-015~017 + 004 밀집도 미니 지도 및 제보/112 연결). 로그인 없이 연다.
+import { ref, shallowRef, markRaw, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getAlert } from '@/api/alerts'
+import { getAlertDensity } from '@/api/density'
 import { useAlertFreshness } from '@/composables/useAlertFreshness'
+import { useRealtime } from '@/composables/useRealtime'
 import { useSearchStore } from '@/stores/search'
 import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/format'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
+import KakaoMap from '@/components/common/KakaoMap.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 import Figure3D from '@/components/alert/Figure3D.vue'
 import AppearanceChips from '@/components/alert/AppearanceChips.vue'
+import AlertReport112Actions from '@/components/alert/AlertReport112Actions.vue'
+import DensityLayer from '@/components/search/DensityLayer.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
 
 const PLACEHOLDER = '/images/person-placeholder.svg'
@@ -23,12 +27,87 @@ const alert = ref(null)
 const loading = ref(true)
 const failed = ref(false)
 const photoFailed = ref(false)
+const densityCells = ref([])
+const mapCtx = shallowRef({ map: null, kakao: null })
+
+function onMapReady(ctx) {
+  mapCtx.value = {
+    map: ctx?.map ? markRaw(ctx.map) : null,
+    kakao: ctx?.kakao ? markRaw(ctx.kakao) : null,
+  }
+}
+
+async function loadDensity(id, seq) {
+  try {
+    const res = await getAlertDensity(id, { suppressToast: true })
+    if (!res) {
+      markEnded(id)
+      if (isLatest(seq)) {
+        alert.value = null
+        densityCells.value = []
+      }
+      return
+    }
+    if (!isLatest(seq) || isEnded(id)) return
+    densityCells.value = Array.isArray(res.cells) ? res.cells : []
+  } catch (err) {
+    if (err?.status === 404 || err?.code === 'ALERT_NOT_FOUND') {
+      markEnded(id)
+      if (isLatest(seq)) {
+        alert.value = null
+        densityCells.value = []
+      }
+      return
+    }
+    if (isLatest(seq)) densityCells.value = []
+  }
+}
+
+const realtime = useRealtime({
+  mode: 'public',
+  alertId: () => alert.value?.alertId ?? null,
+  onEvent(msg) {
+    if (!msg) return
+    if (msg.type === 'DENSITY_UPDATED' && Number(msg.alertId) === Number(alert.value?.alertId)) {
+      densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
+    }
+    if (msg.type === 'ALERT_RELEASED' && Number(msg.alertId) === Number(alert.value?.alertId)) {
+      markEnded(msg.alertId)
+      alert.value = null
+      densityCells.value = []
+      realtime.stop()
+    }
+  },
+  async onResync() {
+    const currentId = alert.value?.alertId
+    if (currentId == null) return
+    try {
+      const latest = await getAlert(currentId)
+      if (!latest || latest.status !== 'ACTIVE') {
+        markEnded(currentId)
+        alert.value = null
+        densityCells.value = []
+        realtime.stop()
+        return
+      }
+      const res = await getAlertDensity(currentId, { suppressToast: true })
+      if (res && Number(alert.value?.alertId) === Number(currentId)) {
+        densityCells.value = Array.isArray(res.cells) ? res.cells : []
+      }
+    } catch {
+      // 일시 통신 오류는 다음 재동기화에서 다시 확인한다
+    }
+  },
+})
 
 // 들어올 때마다 다시 요청하고, 응답이 오기 전에는 이전 경보를 지워 둔다 (US3)
 async function load() {
   const id = route.params.id
   const seq = begin()
+  realtime.stop()
   alert.value = null
+  densityCells.value = []
+  mapCtx.value = { map: null, kakao: null }
   loading.value = true
   failed.value = false
   photoFailed.value = false
@@ -38,6 +117,10 @@ async function load() {
     if (!isLatest(seq) || isEnded(id)) return
     alert.value = data
     search.alertId = data.alertId
+    await loadDensity(data.alertId, seq)
+    if (isLatest(seq) && alert.value) {
+      realtime.start()
+    }
   } catch {
     if (isLatest(seq)) failed.value = true
   } finally {
@@ -50,7 +133,11 @@ watch(() => route.params.id, load, { immediate: true })
 watch(
   () => alert.value != null && isEnded(alert.value.alertId),
   (ended) => {
-    if (ended) alert.value = null
+    if (ended) {
+      alert.value = null
+      densityCells.value = []
+      realtime.stop()
+    }
   },
 )
 
@@ -59,6 +146,11 @@ const photo = computed(() =>
   person.value?.photoUrl && !photoFailed.value ? person.value.photoUrl : PLACEHOLDER,
 )
 const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 'FAILED')
+const miniMapMarkers = computed(() =>
+  alert.value?.lastSeenLat != null && alert.value?.lastSeenLng != null
+    ? [{ lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng, type: 'alert' }]
+    : [],
+)
 </script>
 
 <template>
@@ -99,15 +191,43 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
       <p>{{ alert.rawMessage }}</p>
     </section>
 
+    <section v-if="alert.lastSeenLat != null && alert.lastSeenLng != null" class="mini-map-sec">
+      <div class="mini-map-head">
+        <h3>주변 발길 밀집도</h3>
+        <RouterLink :to="{ name: 'status', query: { alertId: String(alert.alertId) } }" class="more-link">
+          크게 보기
+        </RouterLink>
+      </div>
+      <KakaoMap
+        :center="{ lat: alert.lastSeenLat, lng: alert.lastSeenLng }"
+        :level="5"
+        :height="190"
+        :markers="miniMapMarkers"
+        :label="alert.lastSeenAddr"
+        @ready="onMapReady"
+      >
+        <template #layers>
+          <DensityLayer
+            :map="mapCtx.map"
+            :kakao="mapCtx.kakao"
+            :cells="densityCells"
+            :show-legend="true"
+          />
+        </template>
+        <p class="map-fallback-note">많이 지나간 길일수록 진하게 보여요 (안 감 / 1~2명 / 3~4명 / 5명+)</p>
+      </KakaoMap>
+    </section>
+
     <p class="source">출처: {{ alert.sourceLabel }}</p>
 
-    <!-- 002 수색 시작, 004 제보·112 버튼이 들어갈 자리 (FR-017) -->
+    <!-- 002 수색 시작, 004 제보와 112 버튼 (FR-017) -->
     <div class="actions" data-slot="search-report-112">
       <SearchJoinAction
         :alert-id="alert.alertId"
         :initial-alert="alert"
         @alert-released="markEnded"
       />
+      <AlertReport112Actions :alert="alert" />
     </div>
   </div>
 </template>
@@ -140,7 +260,7 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
   width: 88px;
   height: 104px;
   border-radius: var(--radius);
-  object-fit: contain; /* 옷차림이 잘리지 않게 사진 전체를 보여 준다 */
+  object-fit: contain;
   background: var(--bg);
 }
 .name {
@@ -173,6 +293,35 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+.mini-map-sec {
+  display: grid;
+  gap: 6px;
+}
+.mini-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mini-map-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.more-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand);
+  text-decoration: none;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.map-fallback-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--mute);
+  text-align: center;
+}
 .source {
   margin: 0;
   color: var(--mute);
@@ -180,7 +329,7 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
   text-align: center;
 }
 .actions {
-  display: flex;
+  display: grid;
   gap: 8px;
 }
 </style>

@@ -25,6 +25,9 @@
   --gobg: light-dark(#fef3c7, #3a2f12);
   --danger: light-dark(#d92d20, #f04438);
   --me: light-dark(#2f6fed, #60a5fa);
+  --density-1: #fde68a;
+  --density-2: #f59e0b;
+  --density-3: #dc2626;
   --unknown: light-dark(#9ca3af, #6b7280);
   --kakao: #fee500;
   --on-fg: #ffffff;

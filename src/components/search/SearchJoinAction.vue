@@ -131,7 +131,7 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
 <template>
   <div class="join-wrap">
     <div v-if="activeOtherAlertId != null" class="conflict-box">
-      <p class="conflict-msg">이미 경보 #{{ activeOtherAlertId }} 수색에 참여 중입니다.</p>
+      <p class="conflict-msg">이미 다른 경보를 수색 중입니다. (경보 #{{ activeOtherAlertId }})</p>
       <AppButton
         variant="ghost"
         @click="router.push({ name: 'searching', params: { id: activeOtherAlertId } })"

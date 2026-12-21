@@ -213,6 +213,17 @@ export const useSearchStore = defineStore('search', () => {
         handleAlertReleased(activeAlertId)
         return null
       }
+      const storedFinish = pendingFinish.value ?? readPendingFinishStorage()
+      if (
+        storedFinish &&
+        (Number(storedFinish.sessionId) === Number(active.sessionId) ||
+          Number(storedFinish.alertId) === activeAlertId)
+      ) {
+        stopTrackingHook?.()
+        clearLiveState()
+        await cleanupStalePendingFinish()
+        return null
+      }
       clearAllPendingTracks(active.sessionId)
       applyServerSession(active)
       if (!alertSummary.value || Number(alertSummary.value.alertId) !== activeAlertId) {

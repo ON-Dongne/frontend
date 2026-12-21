@@ -2,12 +2,16 @@
 import { ref, shallowRef, markRaw, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAlert } from '@/api/alerts'
+import { getAlertDensity } from '@/api/density'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
 import { useSearchTracker } from '@/composables/useSearchTracker'
+import { useRealtime } from '@/composables/useRealtime'
 import { personLabel } from '@/utils/format'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import SearchPathLayer from '@/components/search/SearchPathLayer.vue'
+import DensityLayer from '@/components/search/DensityLayer.vue'
+import AlertReport112Actions from '@/components/alert/AlertReport112Actions.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import AppTag from '@/components/common/AppTag.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -26,6 +30,7 @@ const syncError = ref('')
 const otherActiveAlertId = ref(null)
 const finishing = ref(false)
 const finishError = ref('')
+const densityCells = ref([])
 // 카카오 지도 객체를 반응형 프록시로 감싸면 SDK 내부 쓰기가 감시를 다시 깨운다. 얕게 두고 원본으로 넘긴다
 const mapCtx = shallowRef({ map: null, kakao: null })
 
@@ -48,6 +53,12 @@ const nowMs = ref(Date.now())
 let tickId = null
 
 const targetAlertId = computed(() => Number(route.params.id))
+
+const actionAlert = computed(() =>
+  search.alertSummary
+    ? search.alertSummary
+    : { alertId: targetAlertId.value, isTest: true, sourceLabel: '' },
+)
 
 const matchingPendingFinish = computed(() => {
   const pf = search.pendingFinish
@@ -125,16 +136,70 @@ const svgSegments = computed(() => {
   )
 })
 
+async function fetchDensity(alertId) {
+  try {
+    const res = await getAlertDensity(alertId, { suppressToast: true })
+    if (!res) {
+      handleAlertReleasedLocally(alertId)
+      return
+    }
+    if (Number(alertId) === targetAlertId.value) {
+      densityCells.value = Array.isArray(res.cells) ? res.cells : []
+    }
+  } catch (err) {
+    if (err?.status === 404 || err?.code === 'ALERT_NOT_FOUND') {
+      handleAlertReleasedLocally(alertId)
+    }
+  }
+}
+
+function handleAlertReleasedLocally(alertId) {
+  search.handleAlertReleased(alertId)
+  if (Number(alertId) === targetAlertId.value) {
+    densityCells.value = []
+    releasedNotice.value = true
+    finishError.value = ''
+    realtime.stop()
+  }
+}
+
+const realtime = useRealtime({
+  mode: 'public',
+  alertId: targetAlertId,
+  onEvent(msg) {
+    if (!msg) return
+    if (msg.type === 'DENSITY_UPDATED' && Number(msg.alertId) === targetAlertId.value) {
+      densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
+    }
+    if (msg.type === 'ALERT_RELEASED') {
+      handleAlertReleasedLocally(msg.alertId)
+    }
+  },
+  async onResync() {
+    const alertId = targetAlertId.value
+    try {
+      const latest = await getAlert(alertId)
+      if (!latest || latest.status !== 'ACTIVE') {
+        handleAlertReleasedLocally(alertId)
+        return
+      }
+      await fetchDensity(alertId)
+    } catch {
+      // 일시 통신 오류는 다음 폴링에서 재시도한다
+    }
+  },
+})
+
 async function runFinishRequest(sessionId, alertId, points) {
   finishing.value = true
   finishError.value = ''
   try {
     const res = await tracker.submitFinish(sessionId, points)
     if (search.releasedAlertIds.has(alertId)) {
-      search.handleAlertReleased(alertId)
-      releasedNotice.value = true
+      handleAlertReleasedLocally(alertId)
       return
     }
+    realtime.stop()
     search.completeFinish(sessionId, res)
     await router.replace({ name: 'status', query: { alertId: String(alertId) } })
   } catch (err) {
@@ -145,16 +210,15 @@ async function runFinishRequest(sessionId, alertId, points) {
       return
     }
     if (err?.code === 'ALERT_RELEASED' || err?.code === 'ALERT_NOT_FOUND') {
-      search.handleAlertReleased(alertId)
-      releasedNotice.value = true
+      handleAlertReleasedLocally(alertId)
       return
     }
     if (err?.code === 'SESSION_ENDED') {
+      realtime.stop()
       search.completeFinish(sessionId, null)
       endedNotice.value = true
       return
     }
-    // 통신 오류 또는 5xx: 추적을 재개하지 않고 미전송 잔여 묶음으로 재저장 대기 상태 유지 (FR-020)
     const nextPoints = Array.isArray(err?.remainingPoints) ? err.remainingPoints : points
     search.setPendingFinish({ sessionId, alertId, points: nextPoints })
     finishError.value = err?.message || '연결 상태가 좋지 않아 기록을 저장하지 못했습니다.'
@@ -168,6 +232,8 @@ async function handleFinish() {
   const sessionId = Number(search.session.sessionId)
   const alertId = targetAlertId.value
   const remainingPoints = tracker.drainForFinish(sessionId)
+  realtime.stop()
+  densityCells.value = []
   search.clearLiveState()
   search.setPendingFinish({ sessionId, alertId, points: remainingPoints })
   await runFinishRequest(sessionId, alertId, remainingPoints)
@@ -177,30 +243,29 @@ async function handleRetryFinish() {
   if (finishing.value || !matchingPendingFinish.value) return
   const { sessionId, alertId, points } = matchingPendingFinish.value
   if (search.releasedAlertIds.has(Number(alertId))) {
-    search.handleAlertReleased(alertId)
-    releasedNotice.value = true
+    handleAlertReleasedLocally(alertId)
     return
   }
   await runFinishRequest(sessionId, alertId, points)
 }
 
 async function syncSearchingView() {
+  realtime.stop()
   loading.value = true
   releasedNotice.value = false
   endedNotice.value = false
   syncError.value = ''
   otherActiveAlertId.value = null
   finishError.value = ''
+  densityCells.value = []
   const alertId = targetAlertId.value
   try {
     await user.restoreAuth()
     if (search.releasedAlertIds.has(alertId)) {
-      search.handleAlertReleased(alertId)
-      releasedNotice.value = true
+      handleAlertReleasedLocally(alertId)
       return
     }
 
-    // 경보 조회 전에 오프라인 재저장 대기 상태를 확인해 통신 단절에서도 재저장 화면을 잃지 않는다
     let alert = null
     let alertFetchFailed = false
     try {
@@ -211,22 +276,18 @@ async function syncSearchingView() {
     }
 
     if (search.releasedAlertIds.has(alertId)) {
-      search.handleAlertReleased(alertId)
-      releasedNotice.value = true
+      handleAlertReleasedLocally(alertId)
       return
     }
 
     if (!alertFetchFailed && (!alert || alert.status !== 'ACTIVE')) {
-      search.handleAlertReleased(alertId)
-      releasedNotice.value = true
+      handleAlertReleasedLocally(alertId)
       return
     }
 
-    // 종료 저장 실패 재시도 상태가 있으면 위치 감시를 재개하지 않고 바로 재저장 화면 표시
     const hydratedPending = await search.cleanupStalePendingFinish()
     if (search.releasedAlertIds.has(alertId)) {
-      search.handleAlertReleased(alertId)
-      releasedNotice.value = true
+      handleAlertReleasedLocally(alertId)
       return
     }
     const pendingForThis =
@@ -246,8 +307,7 @@ async function syncSearchingView() {
 
     const active = await search.restoreActiveSession()
     if (search.releasedAlertIds.has(alertId)) {
-      search.handleAlertReleased(alertId)
-      releasedNotice.value = true
+      handleAlertReleasedLocally(alertId)
       return
     }
     if (!active) {
@@ -265,6 +325,10 @@ async function syncSearchingView() {
 
     search.applyServerSession(active, alert)
     await tracker.ensureTracking(active, alert)
+    await fetchDensity(alertId)
+    if (!releasedNotice.value) {
+      realtime.start()
+    }
   } finally {
     loading.value = false
   }
@@ -282,8 +346,10 @@ watch(
   () => search.releasedAlertIds,
   (releasedSet) => {
     if (!loading.value && releasedSet?.has(targetAlertId.value)) {
+      densityCells.value = []
       releasedNotice.value = true
       finishError.value = ''
+      realtime.stop()
     }
   },
 )
@@ -292,12 +358,14 @@ watch(
   (active) => {
     if (!active && !loading.value && search.releasedAlertIds.has(targetAlertId.value)) {
       releasedNotice.value = true
+      realtime.stop()
     }
   },
 )
 
 onBeforeUnmount(() => {
   if (tickId !== null) clearInterval(tickId)
+  realtime.stop()
 })
 </script>
 
@@ -414,14 +482,19 @@ onBeforeUnmount(() => {
     <KakaoMap
       :center="mapCenter"
       :level="4"
-      :height="240"
+      :height="260"
       :markers="mapMarkers"
       :label="`유효 구간 ${search.segments.length}개, 기록 ${search.session.validPointCount}점`"
       @ready="onMapReady"
     >
       <template #layers>
+        <DensityLayer
+          :map="mapCtx.map"
+          :kakao="mapCtx.kakao"
+          :cells="densityCells"
+          :show-legend="true"
+        />
         <SearchPathLayer :map="mapCtx.map" :kakao="mapCtx.kakao" :segments="search.segments" />
-        <div data-slot="density-layer"></div>
       </template>
       <svg viewBox="0 0 300 220" aria-hidden="true">
         <polyline
@@ -439,10 +512,7 @@ onBeforeUnmount(() => {
     </KakaoMap>
 
     <div data-slot="report-112-actions" class="mt">
-      <AppButton variant="danger" href="tel:112">112 신고 연결 (발견했어요)</AppButton>
-      <AppButton @click="router.push({ name: 'report', params: { id: targetAlertId } })">
-        비슷한 사람 제보하기
-      </AppButton>
+      <AlertReport112Actions :alert="actionAlert" />
     </div>
 
     <AppButton variant="ghost" class="finish-btn" :disabled="finishing" @click="handleFinish">
