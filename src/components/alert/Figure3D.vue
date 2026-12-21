@@ -26,6 +26,7 @@ let scene = null
 let figure = null
 let stop = () => {}
 let turnTo = () => {}
+let requestRender = () => {}
 
 function show(v) {
   view.value = v.key
@@ -34,7 +35,15 @@ function show(v) {
 
 function buildFigure(spec) {
   const g = new THREE.Group()
-  const mat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 })
+  const mats = new Map()
+  const mat = (color) => {
+    let m = mats.get(color)
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color, roughness: 0.8 })
+      mats.set(color, m)
+    }
+    return m
+  }
   const add = (geo, color, x, y, z = 0) => {
     const m = new THREE.Mesh(geo, mat(color))
     m.position.set(x, y, z)
@@ -127,6 +136,7 @@ function redraw() {
   disposeFigure()
   figure = buildFigure(spec.value)
   scene.add(figure)
+  requestRender()
 }
 
 onMounted(async () => {
@@ -168,9 +178,18 @@ onMounted(async () => {
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
   const DISTANCE = 3.8
-  turnTo = (angle) =>
-    camera.position.set(Math.sin(angle) * DISTANCE, 1.1, Math.cos(angle) * DISTANCE)
-  turnTo(VIEWS.find((v) => v.key === view.value)?.angle ?? 0)
+
+  // 자동 회전이 없는 정지 화면에서 매 프레임 WebGL을 다시 그리지 않고 시점·크기·모델 변경 시에만 1회 렌더링한다
+  let frame = 0
+  const render = () => {
+    frame = 0
+    if (!scene) return
+    renderer.render(scene, camera)
+  }
+  requestRender = () => {
+    if (frame || !scene) return
+    frame = requestAnimationFrame(render)
+  }
 
   let dragging = false
   const controls = new OrbitControls(camera, renderer.domElement)
@@ -179,15 +198,28 @@ onMounted(async () => {
   controls.enablePan = false
   controls.minPolarAngle = Math.PI / 3
   controls.maxPolarAngle = Math.PI / 1.9
-  controls.addEventListener('change', () => dragging && (view.value = null))
+  controls.addEventListener('change', () => {
+    if (dragging) view.value = null
+    requestRender()
+  })
   controls.addEventListener('start', () => (dragging = true))
   controls.addEventListener('end', () => (dragging = false))
 
+  turnTo = (angle) => {
+    camera.position.set(Math.sin(angle) * DISTANCE, 1.1, Math.cos(angle) * DISTANCE)
+    controls.update()
+    requestRender()
+  }
+  turnTo(VIEWS.find((v) => v.key === view.value)?.angle ?? 0)
+
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = box
+    if (!w || !h) return
     renderer.setSize(w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
+    if (scene && figure) renderer.render(scene, camera)
+    else requestRender()
   }
   const ro = new ResizeObserver(resize)
   ro.observe(box)
@@ -195,16 +227,12 @@ onMounted(async () => {
 
   redraw()
 
-  let frame = 0
-  const loop = () => {
-    controls.update()
-    renderer.render(scene, camera)
-    frame = requestAnimationFrame(loop)
-  }
-  loop()
-
   stop = () => {
-    cancelAnimationFrame(frame)
+    if (frame) {
+      cancelAnimationFrame(frame)
+      frame = 0
+    }
+    requestRender = () => {}
     ro.disconnect()
     controls.dispose()
     disposeFigure()
