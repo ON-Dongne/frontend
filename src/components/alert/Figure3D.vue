@@ -284,7 +284,7 @@ onBeforeUnmount(() => stop())
 /* 스토리보드 v2 S-02: 배지는 왼쪽 위, 앞·옆·뒤 버튼은 오른쪽 위 */
 .figure {
   position: relative;
-  height: 296px;
+  height: 320px;
   border-radius: var(--radius-lg);
   /* 다크 모드에서도 검정·남색 옷이 배경에 묻히지 않게 이 영역만 밝은 색을 쓴다 */
   color-scheme: light;
@@ -324,7 +324,7 @@ onBeforeUnmount(() => stop())
 }
 .stage {
   position: absolute;
-  inset: 56px 0 26px; /* 위쪽 배지·버튼 줄이 머리를 가리지 않게 비운다 */
+  inset: 76px 0 36px; /* 위쪽 배지 및 버튼 줄과 아래 안내 문구가 모델을 가리지 않게 비운다 */
   touch-action: pan-y;
   cursor: grab;
 }
@@ -363,9 +363,15 @@ onBeforeUnmount(() => stop())
   left: 8px;
   right: 8px;
   bottom: 6px;
-  margin: 0;
-  color: var(--mute);
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--ink);
   font-size: 12px;
+  line-height: 1.4;
   text-align: center;
   pointer-events: none;
 }

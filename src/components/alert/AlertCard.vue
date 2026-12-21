@@ -59,6 +59,7 @@ const outfitNote = computed(() => {
   display: flex;
   gap: 12px;
   align-items: flex-start;
+  min-height: var(--tap);
 }
 .photo {
   flex: none;
@@ -74,8 +75,9 @@ const outfitNote = computed(() => {
 }
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
 }
 .name {
   min-width: 0;
