@@ -5,7 +5,6 @@ import process from 'node:process'
 const ROOT = process.cwd()
 // 001 전용 기존 뷰 임시 예외 (001 병합 후 제거)
 const STYLE_COLOR_BASELINE = new Set([
-  'src/components/alert/Figure3D.vue',
   'src/views/admin/AdminDashboardView.vue',
 ])
 const OLD_PALETTE = /#(?:ff5a1f|f4f3ef)\b/i

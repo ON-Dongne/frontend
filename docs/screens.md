@@ -1,42 +1,41 @@
 # 화면 목록
 
-상태: ⬜ 예정 · ⏳ 진행 중 · ✅ 완료
+상태: ⬜ 예정, ⏳ 진행 중, ✅ 완료
 
 | # | 화면 | 라우트 | 파일 | 요구사항 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 시작 (위치 권한·반경·카카오 로그인) | `/onboard` | OnboardView | MEM-01, MEM-02, MEM-03 | ✅ |
-| 2 | 홈 (지도 + 경보 카드) | `/` | HomeView | MIS-02 | ✅ |
-| 3 | 실종자 상세 (3D·칩·원문) | `/alerts/:id` | AlertDetailView | MIS-01, AI-02, NTF-02 | ✅ |
-| 4 | 수색 지도 (격자·인원·바텀시트) | `/alerts/:id/zones` | ZoneMapView | SRC-01, SRC-02, SRC-03 | ✅ |
-| 5 | 수색 중 (경과·거리·112·종료) | `/alerts/:id/searching` | SearchingView | SRC-04, RPT-02, PRV-02 | ✅ |
-| 6 | 제보하기 | `/alerts/:id/report` | ReportView | RPT-01, RPT-02 | ✅ |
-| 7 | 마이페이지 | `/my` | MyView | MEM-02, MEM-04 | ✅ |
-| 8 | 관리자 대시보드 | `/admin` | admin/AdminDashboardView | ADM-01, ADM-02 | ✅ |
-| 9 | 관리자 모의 경보 | `/admin/mock` | admin/MockAlertView | ALT-03, ALT-04 | ✅ |
+| 1 | 홈 (지도 + 경보 카드) | `/` | `HomeView.vue` | MIS-02 | ✅ |
+| 2 | 실종자 상세 (사진, 원문, 착의 칩, 3D) | `/alerts/:id` | `AlertDetailView.vue` | MIS-01, AI-02, NTF-02 | ✅ |
+| 3 | 수색 현황 | `/status` | `StatusView.vue` | SRC-01, SRC-02, SRC-03 | ✅ |
+| 4 | 수색 중 (경과, 거리, 112, 종료) | `/alerts/:id/searching` | `SearchingView.vue` | SRC-04, RPT-02, PRV-02 | ✅ |
+| 5 | 제보하기 | `/alerts/:id/report` | `ReportView.vue` | RPT-01, RPT-02 | ✅ |
+| 6 | 마이페이지 | `/my` | `MyView.vue` | MEM-02, MEM-04 | ✅ |
+| 7 | 관리자 대시보드 | `/admin` | `admin/AdminDashboardView.vue` | ADM-01, ADM-02 | ✅ |
+| 8 | 관리자 모의 경보 | `/admin/mock` | `admin/MockAlertView.vue` | ALT-03, ALT-04 | ✅ |
+| 9 | 카카오 로그인 콜백 | `/auth/kakao/callback` | `KakaoCallbackView.vue` | MEM-01 | ✅ |
+| 10 | 권한 안내 | `/forbidden` | `ForbiddenView.vue` | MEM-01 | ✅ |
 
 ## 화면 흐름
 
-시작 → 홈 → 실종자 상세 → 수색 지도 → 수색 중 → (제보 / 112 / 종료 → 마이)
+홈 (`/`) -> 실종자 상세 (`/alerts/:id`) -> 수색 현황 (`/status`) 또는 수색 중 (`/alerts/:id/searching`) -> 제보 (`/alerts/:id/report`) / 112 / 종료 -> 마이 (`/my`)
 
-## 지도·3D
+관리자: 대시보드 (`/admin`) -> 모의 경보 발령 (`/admin/mock`)
+
+## 지도 및 3D (001 기준)
 
 | 화면 | 내용 | 상태 |
 | --- | --- | --- |
-| 홈 | 카카오 지도. 내 위치, 알림 반경 원, 경보 위치 | ✅ |
-| 수색 지도 | 카카오 지도 위에 6×6 구역 사각형. 누르면 선택 | ✅ |
-| 수색 중 | 이동 경로는 고정 그림 (SRC-05 때 지도로 교체) | ⬜ |
-| 실종자 상세 | Three.js 3D 인상착의. 옷 색·키·체형 반영, 드래그 회전 | ✅ |
+| 홈 (`/`) | 카카오 지도. 내 위치, 알림 반경 원, 경보 위치 핀(클릭 시 상세 이동) | ✅ |
+| 실종자 상세 (`/alerts/:id`) | Three.js 3D 참고용 착의 모델(얼굴 비재현). 서버 `colorKey`, 키, 체형 단계 반영, 앞/옆/뒤 버튼과 드래그 회전 | ✅ |
 
-카카오 키가 없거나 지도를 못 불러오면 회색 지도(수색 지도는 격자 그림)로 대신 보인다.
+카카오 키가 없거나 지도를 못 불러오면 회색 지도로 대신 보이고, 홈 카드 목록과 상세 이동은 그대로 동작한다.
 
-## 시안과 다른 점
+## 001 정책 반영
 
-- 해제된 경보 카드: 실종자 이름 대신 장소만 표시 (PRV-01)
-- 관리자: 제보 처리 상태를 선택 박스로 변경
-- 수색 중: 이동 거리는 고정값 (SRC-05 전)
+- 해제되거나 없는 경보는 홈 목록, 상세, 사진 조회에서 노출되지 않고 상세는 "종료되었거나 없는 경보입니다" 안내만 표시한다.
+- 모의 경보 발령(`/admin/mock`)은 관리자 전용이며 착의 결과는 수정 입력란 없이 읽기 전용으로 표시한다.
 
 ## 공통
 
-- 하단 탭(홈·수색·제보·마이): 홈, 수색 지도, 제보, 마이에만 표시
-- 수색·제보 탭은 `search` store의 `alertId`로 이동
-- 구역 색: 0명 `--card` · 1~2명 `--go` · 3명 이상 `--ok`
+- 하단 3탭(`홈`, `수색 현황`, `마이`): `meta.tab`이 설정된 홈, 수색 현황, 마이 화면에만 표시
+- `MockAlertView`, `AlertDetailView`, `HomeView`는 360px 폭 기준 가로 스크롤 없이 동작하며 터치 영역 44px 이상을 유지한다.
