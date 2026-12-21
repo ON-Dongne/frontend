@@ -21,7 +21,7 @@ const slots = useSlots()
 .map {
   position: relative;
   border-radius: var(--radius-lg);
-  background: light-dark(#e4e4e4, #2a2c30);
+  background: var(--map-bg);
   overflow: hidden;
 }
 .label {

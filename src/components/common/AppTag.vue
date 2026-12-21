@@ -17,7 +17,7 @@ defineProps({ tone: { type: String, default: 'on' } })
 }
 .on {
   background: var(--onbg);
-  color: var(--on);
+  color: var(--on-ink);
 }
 .ok {
   background: var(--okbg);

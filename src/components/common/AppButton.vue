@@ -43,7 +43,7 @@ defineProps({
 }
 .on {
   background: var(--on);
-  color: #fff;
+  color: var(--on-fg);
 }
 .ghost {
   background: var(--bg);
@@ -51,10 +51,10 @@ defineProps({
 }
 .danger {
   background: var(--danger);
-  color: #fff;
+  color: var(--on-fg);
 }
 .kakao {
   background: var(--kakao);
-  color: #191919;
+  color: var(--kakao-ink);
 }
 </style>

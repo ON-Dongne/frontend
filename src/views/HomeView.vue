@@ -1,6 +1,5 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { getMe } from '@/api/users'
 import { getAlerts } from '@/api/alerts'
 import { useUserStore } from '@/stores/user'
 import { useGeolocation } from '@/composables/useGeolocation'
@@ -21,7 +20,7 @@ const markers = computed(() => [
 ])
 
 onMounted(async () => {
-  if (!user.me) user.setMe(await getMe())
+  await user.restoreAuth()
   alerts.value = await getAlerts({ ...coords.value, radius: user.radiusKm })
   loading.value = false
 })
