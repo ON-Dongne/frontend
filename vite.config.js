@@ -27,4 +27,10 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  server: {
+    // VITE_USE_MOCK=false로 실제 서버를 부를 때 /api를 로컬 Spring Boot로 넘긴다
+    proxy: {
+      '/api': 'http://localhost:8080',
+    },
+  },
 })
