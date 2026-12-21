@@ -80,7 +80,7 @@ function returnToSearching() {
     @click="returnToSearching"
   >
     <span class="badge"><span class="dot" aria-hidden="true"></span>수색 중</span>
-    <span class="summary">{{ targetLabel }} · {{ elapsedLabel }} · {{ distanceLabel }}</span>
+    <span class="summary">{{ targetLabel }} / {{ elapsedLabel }} / {{ distanceLabel }}</span>
     <span class="go">돌아가기 &gt;</span>
   </button>
 </template>
@@ -110,7 +110,7 @@ function returnToSearching() {
   bottom: calc(var(--bottom-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
 }
 .below-header {
-  top: calc(max(12px, env(safe-area-inset-top, 0px)) + 44px);
+  top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px);
 }
 .badge {
   display: inline-flex;

@@ -20,7 +20,7 @@ const guideText = computed(() => {
   if (props.reason === 'UNAVAILABLE') {
     return '실외 또는 창가에서 기기 GPS가 켜져 있는지 확인한 뒤 다시 시도해 주세요.'
   }
-  return '브라우저 주소창 왼쪽 자물쇠·위치 아이콘 또는 기기 설정에서 위치 권한을 "허용"으로 바꿔 주세요.'
+  return '브라우저 주소창 왼쪽 자물쇠 또는 위치 아이콘이나 기기 설정에서 위치 권한을 "허용"으로 바꿔 주세요.'
 })
 </script>
 

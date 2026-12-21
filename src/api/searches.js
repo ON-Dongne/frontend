@@ -23,15 +23,17 @@ export const getSearchSession = (sessionId) =>
     mock: () => mockGetSearchSession(sessionId),
   })
 
-export const sendTracks = (sessionId, points) =>
+export const sendTracks = (sessionId, points, { signal } = {}) =>
   request('POST', `/searches/${sessionId}/tracks`, {
     body: { points },
+    signal,
     suppressToast: true,
     mock: () => mockTrackBatchResponse(sessionId, points),
   })
 
-export const finishSearch = (sessionId, points = []) =>
+export const finishSearch = (sessionId, points = [], { signal } = {}) =>
   request('PATCH', `/searches/${sessionId}/finish`, {
     body: { points },
+    signal,
     mock: () => mockFinishSearch(sessionId),
   })
