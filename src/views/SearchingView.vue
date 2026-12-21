@@ -213,9 +213,11 @@ onBeforeUnmount(() => {
       :label="`유효 구간 ${search.segments.length}개 · 기록 ${search.session.validPointCount}점`"
       @ready="onMapReady"
     >
-      <SearchPathLayer :map="mapCtx.map" :kakao="mapCtx.kakao" :segments="search.segments" />
-      <div data-slot="density-layer"></div>
-      <svg v-if="!mapCtx.map" viewBox="0 0 300 220" aria-hidden="true">
+      <template #layers>
+        <SearchPathLayer :map="mapCtx.map" :kakao="mapCtx.kakao" :segments="search.segments" />
+        <div data-slot="density-layer"></div>
+      </template>
+      <svg viewBox="0 0 300 220" aria-hidden="true">
         <polyline
           v-for="(pts, idx) in svgSegments"
           :key="idx"

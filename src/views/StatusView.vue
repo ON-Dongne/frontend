@@ -115,7 +115,9 @@ onBeforeUnmount(() => {
         :markers="mapMarkers"
         :label="selectedAlert.lastSeenAddr"
       >
-        <div data-slot="density-layer"></div>
+        <template #layers>
+          <div data-slot="density-layer"></div>
+        </template>
       </KakaoMap>
 
       <div class="card">

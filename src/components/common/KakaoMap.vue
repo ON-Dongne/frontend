@@ -153,7 +153,8 @@ onBeforeUnmount(() => {
   <MapPlaceholder v-else-if="failed" :height="height" :label="label || '지도'" />
   <div v-else class="wrap" :style="{ height: `${height}px` }">
     <div ref="el" class="map"></div>
-    <slot :map="map" :kakao="kakao" />
+    <!-- 지도 위 레이어 자리. 기본 slot은 지도를 못 불러올 때 대체 화면으로만 쓴다 -->
+    <slot name="layers" />
     <span v-if="label" class="label">{{ label }}</span>
   </div>
 </template>
