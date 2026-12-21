@@ -12,7 +12,7 @@
 | 6 | 제보하기 | `/alerts/:id/report` | ReportView | RPT-01, RPT-02 | ✅ |
 | 7 | 마이페이지 | `/my` | MyView | MEM-02, MEM-04 | ✅ |
 | 8 | 관리자 대시보드 | `/admin` | admin/AdminDashboardView | ADM-01, ADM-02 | ✅ |
-| 9 | 관리자 테스트 경보 | `/admin/alerts/new` | admin/TestAlertView | ALT-03, ALT-04 | ✅ |
+| 9 | 관리자 모의 경보 | `/admin/mock` | admin/MockAlertView | ALT-03, ALT-04 | ✅ |
 
 ## 화면 흐름
 

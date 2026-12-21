@@ -7,7 +7,6 @@ const ROOT = process.cwd()
 const STYLE_COLOR_BASELINE = new Set([
   'src/components/alert/Figure3D.vue',
   'src/views/admin/AdminDashboardView.vue',
-  'src/views/admin/TestAlertView.vue',
 ])
 const OLD_PALETTE = /#(?:ff5a1f|f4f3ef)\b/i
 const LITERAL_COLOR = /(#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|light-dark)\s*\()/i
