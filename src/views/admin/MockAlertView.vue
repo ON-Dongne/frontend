@@ -453,12 +453,17 @@ section + section {
 }
 .box {
   width: 100%;
+  max-width: 100%;
   min-height: var(--tap);
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--card);
   color: var(--ink);
+}
+input[type='file'].box {
+  max-width: 100%;
+  overflow: hidden;
 }
 select.box {
   font: inherit;
@@ -474,6 +479,7 @@ textarea.box {
   resize: vertical;
 }
 .short {
+  width: 100%;
   max-width: 260px;
 }
 .person {
