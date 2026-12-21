@@ -1,8 +1,9 @@
 <script setup>
-// 3D 인상착의 (AI-02). APPEARANCES로 옷 색·키·체형을 바꾼 단순 인형. 드래그로 돌린다.
+// 참고용 착의 모델 (001 FR-016, 헌법 II). 착의로 옷 색·키·체형만 바꾼 마네킹이다.
+// 얼굴(눈·코·입·피부 질감)과 머리카락은 만들지 않는다. 앞·옆·뒤 버튼과 드래그로 돌린다.
 // three는 이 화면에서만 불러온다. WebGL이 없으면 그림으로 대신한다.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { figureSpec, SKIN } from '@/utils/appearance3d'
+import { figureSpec } from '@/utils/appearance3d'
 
 const props = defineProps({
   appearance: { type: Object, default: null },
@@ -10,12 +11,26 @@ const props = defineProps({
 
 const el = ref(null)
 const failed = ref(false)
-const extracted = computed(() => props.appearance?.extractStatus === 'SUCCESS')
+const spec = computed(() => figureSpec(props.appearance))
+const bodyUnknown = computed(() => !props.appearance?.bodyType?.level)
+
+const VIEWS = [
+  { key: 'front', label: '앞', angle: 0 },
+  { key: 'side', label: '옆', angle: Math.PI / 2 },
+  { key: 'back', label: '뒤', angle: Math.PI },
+]
+const view = ref('front') // 드래그로 돌리면 null
 
 let THREE = null
 let scene = null
 let figure = null
 let stop = () => {}
+let turnTo = () => {}
+
+function show(v) {
+  view.value = v.key
+  turnTo(v.angle)
+}
 
 function buildFigure(spec) {
   const g = new THREE.Group()
@@ -34,9 +49,9 @@ function buildFigure(spec) {
   for (const x of [-legX, legX]) {
     if (spec.bottom.shorts) {
       add(new THREE.CylinderGeometry(legR + 0.01, legR + 0.01, 0.3), spec.bottom.color, x, 0.65)
-      add(new THREE.CylinderGeometry(legR * 0.85, legR * 0.8, 0.5), SKIN, x, 0.25)
+      add(new THREE.CylinderGeometry(legR * 0.85, legR * 0.8, 0.5), spec.body, x, 0.25)
     } else if (spec.bottom.skirt) {
-      add(new THREE.CylinderGeometry(legR * 0.85, legR * 0.8, 0.8), SKIN, x, 0.4)
+      add(new THREE.CylinderGeometry(legR * 0.85, legR * 0.8, 0.8), spec.body, x, 0.4)
     } else {
       add(new THREE.CylinderGeometry(legR, legR * 0.9, 0.8), spec.bottom.color, x, 0.4)
     }
@@ -68,33 +83,20 @@ function buildFigure(spec) {
     upper.position.y = -sleeve / 2
     arm.add(upper)
     if (spec.top.shortSleeve) {
-      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.38), mat(SKIN))
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.38), mat(spec.body))
       lower.position.y = -0.2 - 0.19
       arm.add(lower)
     }
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), mat(SKIN))
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), mat(spec.body))
     hand.position.y = -0.62
     arm.add(hand)
     g.add(arm)
   }
 
   // 목·머리
-  add(new THREE.CylinderGeometry(0.05, 0.055, 0.08), SKIN, 0, 1.44)
-  add(new THREE.SphereGeometry(0.125, 24, 24), SKIN, 0, 1.58)
-  add(
-    new THREE.SphereGeometry(0.128, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.2),
-    '#2b2420',
-    0,
-    1.6,
-    -0.01,
-  )
+  add(new THREE.CylinderGeometry(0.05, 0.055, 0.08), spec.body, 0, 1.44)
+  add(new THREE.SphereGeometry(0.125, 24, 24), spec.body, 0, 1.58)
 
-  if (spec.glasses) {
-    for (const x of [-0.045, 0.045]) {
-      add(new THREE.TorusGeometry(0.032, 0.007, 8, 20), '#111111', x, 1.585, 0.118)
-    }
-    add(new THREE.BoxGeometry(0.03, 0.006, 0.006), '#111111', 0, 1.59, 0.12)
-  }
   if (spec.hat) {
     add(new THREE.CylinderGeometry(0.135, 0.14, 0.08, 24), spec.hat, 0, 1.69)
     add(
@@ -123,7 +125,7 @@ function disposeFigure() {
 function redraw() {
   if (!scene) return
   disposeFigure()
-  figure = buildFigure(figureSpec(props.appearance))
+  figure = buildFigure(spec.value)
   scene.add(figure)
 }
 
@@ -165,17 +167,21 @@ onMounted(async () => {
   scene.add(shadow)
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
-  camera.position.set(0, 1.1, 4.2)
+  const DISTANCE = 3.8
+  turnTo = (angle) =>
+    camera.position.set(Math.sin(angle) * DISTANCE, 1.1, Math.cos(angle) * DISTANCE)
+  turnTo(VIEWS.find((v) => v.key === view.value)?.angle ?? 0)
 
+  let dragging = false
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.target.set(0, 0.85, 0)
   controls.enableZoom = false
   controls.enablePan = false
   controls.minPolarAngle = Math.PI / 3
   controls.maxPolarAngle = Math.PI / 1.9
-  controls.autoRotate = true
-  controls.autoRotateSpeed = 1.5
-  controls.addEventListener('start', () => (controls.autoRotate = false))
+  controls.addEventListener('change', () => dragging && (view.value = null))
+  controls.addEventListener('start', () => (dragging = true))
+  controls.addEventListener('end', () => (dragging = false))
 
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = box
@@ -210,51 +216,129 @@ onMounted(async () => {
   }
 })
 
-watch(() => props.appearance, redraw, { deep: true })
+watch(spec, redraw)
 onBeforeUnmount(() => stop())
 </script>
 
 <template>
   <div class="figure">
-    <small>{{
-      extracted ? '3D 인상착의 · 드래그해서 돌려보세요' : '정보가 부족해 기본 모델이에요'
-    }}</small>
+    <div class="badges">
+      <span class="badge ref">참고용 착의 모델 <span class="keep">(얼굴 비재현)</span></span>
+      <span v-if="bodyUnknown" class="badge">체형 미상</span>
+    </div>
     <div v-if="!failed" ref="el" class="stage"></div>
     <svg v-else viewBox="0 0 60 120" aria-hidden="true">
-      <circle cx="30" cy="14" r="10" fill="#e0b48f" />
-      <rect x="16" y="28" width="28" height="38" rx="6" fill="#8a8d93" />
-      <rect x="18" y="66" width="10" height="44" rx="4" fill="#24262b" />
-      <rect x="32" y="66" width="10" height="44" rx="4" fill="#24262b" />
+      <circle cx="30" cy="14" r="10" :fill="spec.body" />
+      <rect x="16" y="28" width="28" height="38" rx="6" :fill="spec.top.color" />
+      <rect x="18" y="66" width="10" height="40" rx="4" :fill="spec.bottom.color" />
+      <rect x="32" y="66" width="10" height="40" rx="4" :fill="spec.bottom.color" />
+      <rect x="16" y="106" width="12" height="6" rx="2" :fill="spec.shoes" />
+      <rect x="32" y="106" width="12" height="6" rx="2" :fill="spec.shoes" />
     </svg>
+    <div v-if="!failed" class="views" role="group" aria-label="보는 방향">
+      <button
+        v-for="v in VIEWS"
+        :key="v.key"
+        type="button"
+        :aria-pressed="view === v.key"
+        @click="show(v)"
+      >
+        {{ v.label }}
+      </button>
+    </div>
+    <p class="hint">
+      <template v-if="!failed">드래그하면 돌아가요 · </template>문자에 없는 부분은 회색이에요
+    </p>
   </div>
 </template>
 
 <style scoped>
+/* 스토리보드 v2 S-02: 배지는 왼쪽 위, 앞·옆·뒤 버튼은 오른쪽 위 */
 .figure {
   position: relative;
-  height: 260px;
+  height: 296px;
   border-radius: var(--radius-lg);
-  background: light-dark(#eef0f3, #23262c);
+  /* 다크 모드에서도 검정·남색 옷이 배경에 묻히지 않게 이 영역만 밝은 색을 쓴다 */
+  color-scheme: light;
+  background: var(--line);
+  color: var(--ink);
   display: grid;
   place-items: center;
   overflow: hidden;
 }
-.figure small {
+.badges {
   position: absolute;
-  left: 10px;
+  left: 8px;
   top: 8px;
   z-index: 1;
-  font-size: 12px;
-  color: var(--mute);
+  /* 오른쪽 버튼 세 개와 겹치지 않게 줄을 바꾼다 */
+  max-width: calc(100% - 3 * var(--tap) - 32px);
+  display: grid;
+  justify-items: start;
+  gap: 4px;
   pointer-events: none;
+}
+.badge {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+.ref {
+  background: var(--ink);
+  color: var(--card);
+}
+.keep {
+  white-space: nowrap;
 }
 .stage {
   position: absolute;
-  inset: 0;
+  inset: 56px 0 26px; /* 위쪽 배지·버튼 줄이 머리를 가리지 않게 비운다 */
   touch-action: pan-y;
   cursor: grab;
 }
 .figure svg {
-  height: 70%;
+  height: 60%;
+  margin-top: 30px;
+}
+.views {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+}
+.views button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--mute);
+  cursor: pointer;
+}
+.views button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+  font-weight: 700;
+}
+.views button:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
+}
+.hint {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  margin: 0;
+  color: var(--mute);
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
 }
 </style>

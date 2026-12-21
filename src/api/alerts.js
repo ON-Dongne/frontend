@@ -14,5 +14,13 @@ export function getAlerts({ lat, lng, radiusKm } = {}) {
   })
 }
 
-export const getAlert = (alertId) =>
-  request('GET', `/alerts/${alertId}`, { mock: () => alertDetailMock(alertId) })
+// 경보 상세. 해제되었거나 없는 경보(404)는 null이다. 그 밖의 실패는 그대로 던진다.
+export async function getAlert(alertId) {
+  const path = `/alerts/${alertId}`
+  try {
+    return await request('GET', path, { mock: () => alertDetailMock(alertId) })
+  } catch (e) {
+    if (e.message === `GET ${path} 404`) return null // client.js 오류 문구
+    throw e
+  }
+}

@@ -1,63 +1,166 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+// S-02 경보 상세 (001 US2, FR-015~017). 로그인 없이 연다.
+// 배치는 스토리보드 v2 S-02를 따른다: 사진·기본 정보 → 3D → 착의 칩 → 원문 → 출처 → 하단 버튼 자리
+import { ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { getAlert } from '@/api/alerts'
 import { useSearchStore } from '@/stores/search'
-import { personLabel, timeAgo, TARGET_TYPE } from '@/utils/format'
+import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/format'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
+import TestBadge from '@/components/alert/TestBadge.vue'
 import Figure3D from '@/components/alert/Figure3D.vue'
 import AppearanceChips from '@/components/alert/AppearanceChips.vue'
 
+const PLACEHOLDER = '/images/person-placeholder.svg'
+
 const route = useRoute()
-const router = useRouter()
 const search = useSearchStore()
 const alert = ref(null)
 const loading = ref(true)
+const failed = ref(false)
+const photoFailed = ref(false)
 
-onMounted(async () => {
-  alert.value = await getAlert(route.params.id)
-  loading.value = false
-  if (alert.value) search.alertId = alert.value.alertId
-})
+async function load() {
+  const id = route.params.id
+  alert.value = null
+  loading.value = true
+  failed.value = false
+  photoFailed.value = false
+  try {
+    const data = await getAlert(id)
+    if (id !== route.params.id) return
+    alert.value = data
+    if (data) search.alertId = data.alertId
+  } catch {
+    if (id === route.params.id) failed.value = true
+  } finally {
+    if (id === route.params.id) loading.value = false
+  }
+}
+watch(() => route.params.id, load, { immediate: true })
 
-const join = () => router.push({ name: 'zone-map', params: { id: route.params.id } })
+const person = computed(() => alert.value?.missingPerson)
+const photo = computed(() =>
+  person.value?.photoUrl && !photoFailed.value ? person.value.photoUrl : PLACEHOLDER,
+)
+const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 'FAILED')
 </script>
 
 <template>
   <div class="bar">
     <RouterLink :to="{ name: 'home' }" class="back">← 뒤로</RouterLink>
-    <AppTag v-if="alert?.status === 'ACTIVE'">{{ timeAgo(alert.issuedAt) }} 발생</AppTag>
+    <h1 class="title">실종자 상세</h1>
+    <span class="end">
+      <AppTag v-if="alert">{{ timeAgo(alert.issuedAt) }} 발령</AppTag>
+    </span>
   </div>
 
   <p v-if="loading" class="sub">불러오는 중…</p>
-  <p v-else-if="!alert" class="sub">경보를 찾을 수 없어요</p>
-  <template v-else-if="alert.status !== 'ACTIVE'">
-    <h1 class="ttl">해제된 경보예요</h1>
-    <p class="sub">{{ alert.lastSeenAddr }} · 실종자 정보는 삭제됐어요</p>
+  <template v-else-if="failed">
+    <p class="sub">경보를 불러오지 못했어요.</p>
+    <AppButton variant="ghost" @click="load">다시 시도</AppButton>
   </template>
+  <p v-else-if="!alert">종료되었거나 없는 경보입니다</p>
 
-  <template v-else>
-    <h1 class="ttl">{{ personLabel(alert.missingPerson) }}</h1>
-    <p class="sub">{{ alert.lastSeenAddr }} · {{ TARGET_TYPE[alert.missingPerson.targetType] }}</p>
+  <div v-else class="detail">
+    <section class="profile">
+      <img class="photo" :src="photo" alt="실종자 사진" @error="photoFailed = true" />
+      <div>
+        <h2 class="name">
+          {{ nameText(person) }} ({{ genderText(person) }}, {{ ageText(person) }})
+          <TestBadge v-if="alert.isTest" />
+        </h2>
+        <p class="sub">실종 장소: {{ alert.lastSeenAddr }}</p>
+        <p class="sub">실종 일시: {{ missingAtText(person) }}</p>
+      </div>
+    </section>
 
-    <Figure3D class="mt" :appearance="alert.appearance" />
+    <Figure3D :appearance="alert.appearance" />
     <AppearanceChips :appearance="alert.appearance" />
 
-    <details>
-      <summary class="sub">경보 원문 (LLM 분석 전)</summary>
-      <p class="raw">{{ alert.rawMessage }}</p>
-    </details>
+    <!-- 원문은 접지 않는다. 추출이 실패하면 테두리로 강조한다 (FR-010) -->
+    <section class="message" :class="{ strong: extractFailed }">
+      <h3>경보 문자 원문</h3>
+      <p>{{ alert.rawMessage }}</p>
+    </section>
 
-    <AppButton variant="on" @click="join">수색 참여하기</AppButton>
-  </template>
+    <p class="source">출처: {{ alert.sourceLabel }}</p>
+
+    <!-- 002 수색 시작, 004 제보·112 버튼이 들어갈 자리 (FR-017) -->
+    <div class="actions" data-slot="search-report-112"></div>
+  </div>
 </template>
 
 <style scoped>
-summary {
-  cursor: pointer;
-  min-height: var(--tap);
-  display: flex;
+.bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+.title {
+  margin: 0;
+  font-size: 17px;
+}
+.end {
+  justify-self: end;
+}
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.profile {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
   align-items: center;
+  gap: 12px;
+}
+.photo {
+  display: block;
+  width: 88px;
+  height: 104px;
+  border-radius: var(--radius);
+  object-fit: contain; /* 옷차림이 잘리지 않게 사진 전체를 보여 준다 */
+  background: var(--bg);
+}
+.name {
+  margin: 0 0 6px;
+  font-size: 18px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.profile .sub {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.message {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 14px;
+}
+.message.strong {
+  border-color: var(--on);
+}
+.message h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.message p {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.source {
+  margin: 0;
+  color: var(--mute);
+  font-size: 12px;
+  text-align: center;
+}
+.actions {
+  display: flex;
+  gap: 8px;
 }
 </style>

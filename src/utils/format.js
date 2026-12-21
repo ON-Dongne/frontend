@@ -1,11 +1,28 @@
 export const GENDER = { M: '남', F: '여' }
-export const TARGET_TYPE = { CHILD: '아동', DEMENTIA: '치매 증상 있음', DISABLED: '지적장애' }
 
 // 가린 이름·성별·나이는 선택 입력이라 비어 있을 수 있다 (001 FR-002). 없는 항목은 빼고, 이름이 없으면 "이름 미상"
 export function personLabel(p) {
-  const name = p?.nameMasked || '이름 미상'
+  const name = nameText(p)
   const detail = [GENDER[p?.gender], p?.age != null && `${p.age}세`].filter(Boolean)
   return detail.length ? `${name} (${detail.join(', ')})` : name
+}
+
+// 상세의 기본 정보. 없는 항목은 "미상"으로 보여 준다 (001 FR-002, FR-015)
+const UNKNOWN_TEXT = '미상'
+export const nameText = (p) => p?.nameMasked || '이름 미상'
+export const genderText = (p) => GENDER[p?.gender] ?? `성별 ${UNKNOWN_TEXT}`
+export const ageText = (p) => (p?.age != null ? `${p.age}세` : `나이 ${UNKNOWN_TEXT}`)
+
+// 12월 21일 오후 1:30. 기기 시간대와 상관없이 한국 시각으로 보여 준다
+export function missingAtText(p) {
+  if (!p?.missingAt) return UNKNOWN_TEXT
+  return new Intl.DateTimeFormat('ko-KR', {
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'Asia/Seoul',
+  }).format(new Date(p.missingAt))
 }
 
 export function timeAgo(iso) {
