@@ -1,7 +1,12 @@
 export const GENDER = { M: '남', F: '여' }
 export const TARGET_TYPE = { CHILD: '아동', DEMENTIA: '치매 증상 있음', DISABLED: '지적장애' }
 
-export const personLabel = (p) => `${p.nameMasked} (${GENDER[p.gender] ?? ''}, ${p.age}세)`
+// 가린 이름·성별·나이는 선택 입력이라 비어 있을 수 있다 (001 FR-002). 없는 항목은 빼고, 이름이 없으면 "이름 미상"
+export function personLabel(p) {
+  const name = p?.nameMasked || '이름 미상'
+  const detail = [GENDER[p?.gender], p?.age != null && `${p.age}세`].filter(Boolean)
+  return detail.length ? `${name} (${detail.join(', ')})` : name
+}
 
 export function timeAgo(iso) {
   const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
