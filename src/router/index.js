@@ -1,70 +1,42 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MobileLayout from '@/layouts/MobileLayout.vue'
-import AdminLayout from '@/layouts/AdminLayout.vue'
+import { alertRoutes } from './routes/alert'
+import { adminRoutes } from './routes/admin'
+import { publicRoutes, notFoundRoute } from './routes/public'
+import { searchRoutes } from './routes/search'
+import { useUserStore } from '@/stores/user'
+import { savePendingAction } from '@/utils/pendingAction'
 
-// meta.tab: 하단 탭 표시 여부 (MobileLayout)
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/onboard', name: 'onboard', component: () => import('@/views/OnboardView.vue') },
+    ...publicRoutes,
     {
       path: '/',
       component: MobileLayout,
-      children: [
-        {
-          path: '',
-          name: 'home',
-          component: () => import('@/views/HomeView.vue'),
-          meta: { tab: true },
-        },
-        {
-          path: 'alerts/:id',
-          name: 'alert-detail',
-          component: () => import('@/views/AlertDetailView.vue'),
-        },
-        {
-          path: 'alerts/:id/zones',
-          name: 'zone-map',
-          component: () => import('@/views/ZoneMapView.vue'),
-          meta: { tab: true },
-        },
-        {
-          path: 'alerts/:id/searching',
-          name: 'searching',
-          component: () => import('@/views/SearchingView.vue'),
-        },
-        {
-          path: 'alerts/:id/report',
-          name: 'report',
-          component: () => import('@/views/ReportView.vue'),
-          meta: { tab: true },
-        },
-        {
-          path: 'my',
-          name: 'my',
-          component: () => import('@/views/MyView.vue'),
-          meta: { tab: true },
-        },
-      ],
+      children: [...alertRoutes, ...searchRoutes],
     },
-    {
-      path: '/admin',
-      component: AdminLayout,
-      children: [
-        {
-          path: '',
-          name: 'admin',
-          component: () => import('@/views/admin/AdminDashboardView.vue'),
-        },
-        {
-          path: 'alerts/new',
-          name: 'admin-test-alert',
-          component: () => import('@/views/admin/TestAlertView.vue'),
-        },
-      ],
-    },
-    { path: '/:pathMatch(.*)*', redirect: '/' },
+    ...adminRoutes,
+    notFoundRoute,
   ],
+})
+
+// Vue Router 5 반환값 기반 가드 (next 콜백 미사용, Pinia 4 스토어는 가드 내부에서 호출)
+router.beforeEach(async (to, from) => {
+  const user = useUserStore()
+  await user.restoreAuth()
+
+  if (to.meta.requiresAuth && !user.isAuthenticated) {
+    savePendingAction({ type: 'ROUTE', to: to.fullPath })
+    user.openLoginSheet('로그인이 필요한 화면입니다.')
+    return from.matched.length === 0 ? { name: 'home' } : false
+  }
+
+  if (to.meta.requiresAdmin && !user.isAdmin) {
+    return { name: 'forbidden' }
+  }
+
+  return true
 })
 
 export default router

@@ -1,17 +1,13 @@
 <script setup>
-import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { useSearchStore } from '@/stores/search'
 
 const route = useRoute()
-const search = useSearchStore()
 
-const tabs = computed(() => [
+const tabs = [
   { label: '홈', to: { name: 'home' } },
-  { label: '수색', to: { name: 'zone-map', params: { id: search.alertId } } },
-  { label: '제보', to: { name: 'report', params: { id: search.alertId } } },
+  { label: '수색 현황', to: { name: 'status' } },
   { label: '마이', to: { name: 'my' } },
-])
+]
 </script>
 
 <template>
@@ -37,7 +33,7 @@ const tabs = computed(() => [
   padding: 22px 18px 24px;
 }
 .content.has-tab {
-  padding-bottom: 90px;
+  padding-bottom: calc(var(--bottom-nav-height) + 34px + env(safe-area-inset-bottom, 0px));
 }
 .tab {
   position: fixed;
@@ -46,15 +42,18 @@ const tabs = computed(() => [
   transform: translateX(-50%);
   width: 100%;
   max-width: 480px;
+  height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-tabbar);
   display: flex;
   justify-content: space-around;
+  align-items: stretch;
   border-top: 1px solid var(--line);
   background: var(--card);
-  padding: 8px 0 calc(14px + env(safe-area-inset-bottom));
-  font-size: 12px;
+  padding: 6px 0 env(safe-area-inset-bottom, 0px);
+  font-size: 13px;
 }
 .tab a {
-  min-width: 56px;
+  min-width: 64px;
   min-height: var(--tap);
   display: grid;
   place-items: center;
@@ -62,7 +61,7 @@ const tabs = computed(() => [
   text-decoration: none;
 }
 .tab a.router-link-exact-active {
-  color: var(--ink);
+  color: var(--brand);
   font-weight: 700;
 }
 </style>

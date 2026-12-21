@@ -26,5 +26,22 @@ export default defineConfig([
 
   ...pluginOxlint.buildFromOxlintConfigFile('.oxlintrc.json'),
 
+  {
+    files: ['src/views/**/*.{vue,js}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/mocks/*', '**/mocks/*'],
+              message: 'view에서 mocks를 직접 import하지 말고 src/api/* 함수를 사용하세요.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   skipFormatting,
 ])

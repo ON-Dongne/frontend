@@ -6,6 +6,7 @@
 // pick: 지도를 누르면 { lat, lng }
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { loadKakaoMap, offsetMeters } from '@/utils/kakaoMap'
+import { CANVAS_TOKENS } from '@/styles/canvasTokens'
 import MapPlaceholder from './MapPlaceholder.vue'
 
 const props = defineProps({
@@ -26,15 +27,21 @@ let kakao = null
 let map = null
 let drawn = [] // 지도에 올린 도형·오버레이 (다시 그릴 때 지운다)
 
-const COLOR = { on: '#ff5a1f', ok: '#12a594', go: '#e8a317', me: '#2f6fed' }
-const zoneFill = (n) => (n === 0 ? ['#ffffff', 0.35] : n < 3 ? [COLOR.go, 0.45] : [COLOR.ok, 0.45])
+const COLOR = {
+  on: CANVAS_TOKENS.BRAND,
+  ok: CANVAS_TOKENS.OK,
+  go: CANVAS_TOKENS.GO,
+  me: CANVAS_TOKENS.ME,
+}
+const zoneFill = (n) =>
+  n === 0 ? [CANVAS_TOKENS.WHITE, 0.35] : n < 3 ? [COLOR.go, 0.45] : [COLOR.ok, 0.45]
 
 const latLng = (p) => new kakao.maps.LatLng(p.lat, p.lng)
 
 function dot(type) {
   const color = type === 'me' ? COLOR.me : COLOR.on
   const size = type === 'me' ? 14 : 18
-  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`
+  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid ${CANVAS_TOKENS.WHITE};box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`
 }
 
 // 점은 그대로 18px이고 누르는 영역만 44px이다 (.pin)
@@ -80,7 +87,7 @@ function draw() {
         latLng(offsetMeters(c, half - 2, half - 2)),
       ),
       strokeWeight: selected ? 3 : 1,
-      strokeColor: selected ? COLOR.on : '#ffffff',
+      strokeColor: selected ? COLOR.on : CANVAS_TOKENS.WHITE,
       strokeOpacity: 1,
       fillColor,
       fillOpacity,
@@ -154,7 +161,7 @@ onBeforeUnmount(() => {
   position: relative;
   border-radius: var(--radius-lg);
   overflow: hidden;
-  background: light-dark(#e4e4e4, #2a2c30);
+  background: var(--map-bg);
 }
 .map {
   width: 100%;
@@ -182,8 +189,8 @@ onBeforeUnmount(() => {
   z-index: 2;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.9);
-  color: #16181d;
+  background: var(--map-label-bg);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
   pointer-events: none;

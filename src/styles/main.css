@@ -95,3 +95,25 @@ textarea {
   color: inherit;
   text-decoration: none;
 }
+.solo {
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 60px 18px 24px;
+  background: var(--card);
+}
+.flex-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.err-msg {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 0;
+}
+.empty {
+  text-align: center;
+  padding: 28px 16px;
+}
