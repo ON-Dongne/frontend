@@ -1,6 +1,7 @@
 <script setup>
 // 카카오 지도. SDK를 못 불러오면(키 없음·도메인 미등록·오프라인) 회색 지도와 slot 내용을 대신 보여준다.
-// markers: [{ lat, lng, type: 'alert' | 'me' }]
+// markers: [{ lat, lng, type: 'alert' | 'me', alertId?, label? }]
+//   alertId가 있으면 누를 수 있는 핀이 되고, 누르면 select-marker로 alertId를 알린다. label은 화면 낭독기용 이름
 // zones: ZONES 행 (centerLat, centerLng, sizeM, searcherCount) → 사각형으로 그린다
 // pick: 지도를 누르면 { lat, lng }
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
@@ -17,7 +18,7 @@ const props = defineProps({
   zones: { type: Array, default: () => [] },
   selectedId: { type: Number, default: null },
 })
-const emit = defineEmits(['select-zone', 'pick'])
+const emit = defineEmits(['select-zone', 'select-marker', 'pick'])
 
 const el = ref(null)
 const failed = ref(false)
@@ -34,6 +35,17 @@ function dot(type) {
   const color = type === 'me' ? COLOR.me : COLOR.on
   const size = type === 'me' ? 14 : 18
   return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`
+}
+
+// 점은 그대로 18px이고 누르는 영역만 44px이다 (.pin)
+function pinButton(m) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'pin'
+  button.setAttribute('aria-label', m.label || '경보 상세 보기')
+  button.innerHTML = dot(m.type)
+  button.addEventListener('click', () => emit('select-marker', m.alertId))
+  return button
 }
 
 function draw() {
@@ -80,7 +92,13 @@ function draw() {
 
   for (const m of props.markers) {
     drawn.push(
-      new kakao.maps.CustomOverlay({ map, position: latLng(m), content: dot(m.type), zIndex: 3 }),
+      new kakao.maps.CustomOverlay({
+        map,
+        position: latLng(m),
+        content: m.alertId == null ? dot(m.type) : pinButton(m),
+        clickable: m.alertId != null, // 핀을 눌렀을 때 지도 클릭(pick)까지 일어나지 않게 한다
+        zIndex: m.alertId == null ? 3 : 4,
+      }),
     )
   }
 }
@@ -141,6 +159,21 @@ onBeforeUnmount(() => {
 .map {
   width: 100%;
   height: 100%;
+}
+.map :deep(.pin) {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.map :deep(.pin:focus-visible) {
+  outline: 2px solid var(--on);
+  outline-offset: -6px;
 }
 .label {
   position: absolute;

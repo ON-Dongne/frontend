@@ -4,15 +4,18 @@
 // 2) 위치가 확인되면 반경을 넣어 다시 불러 반경 안의 경보만 거리순으로 바꾼다.
 // 거부·실패면 1)의 목록을 그대로 둔다. useGeolocation의 FALLBACK 좌표는 지도 중심으로만 쓴다(research 2-1).
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { getAlerts } from '@/api/alerts'
 import { useUserStore } from '@/stores/user'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { levelForRadius } from '@/utils/kakaoMap'
+import { personLabel } from '@/utils/format'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import AlertCard from '@/components/alert/AlertCard.vue'
 
 // 반경 선택은 마이페이지(F22, 001 범위 밖). 고르기 전에는 스토어 기본값 2km를 쓴다.
+const router = useRouter()
 const user = useUserStore()
 const { coords, denied, locate } = useGeolocation()
 
@@ -44,8 +47,15 @@ const reload = () => (located.value ? loadNearby() : load({}))
 const nearestKm = computed(() => (located.value ? alerts.value[0]?.distanceKm : null))
 const markers = computed(() => [
   ...(located.value ? [{ ...coords.value, type: 'me' }] : []),
-  ...alerts.value.map((a) => ({ lat: a.lastSeenLat, lng: a.lastSeenLng, type: 'alert' })),
+  ...alerts.value.map((a) => ({
+    lat: a.lastSeenLat,
+    lng: a.lastSeenLng,
+    type: 'alert',
+    alertId: a.alertId,
+    label: `${personLabel(a.missingPerson)} 상세 보기`,
+  })),
 ])
+const openDetail = (alertId) => router.push({ name: 'alert-detail', params: { id: alertId } })
 
 onMounted(async () => {
   const first = load({})
@@ -77,6 +87,7 @@ onMounted(async () => {
     :markers="markers"
     :height="220"
     :label="located ? `반경 ${radiusKm}km` : '위치를 확인하지 못해 전체 경보를 보여 줘요'"
+    @select-marker="openDetail"
   />
 
   <p v-if="!located && !loading" class="sub mt">
