@@ -18,6 +18,7 @@ const search = useSearchStore()
 const tracker = useSearchTracker()
 
 const loading = ref(true)
+const syncError = ref(false)
 const releasedNotice = ref(false)
 const otherActiveAlertId = ref(null)
 // 카카오 지도 객체를 반응형 프록시로 감싸면 SDK 내부 쓰기가 감시를 다시 깨운다. 얕게 두고 원본으로 넘긴다
@@ -107,10 +108,16 @@ const svgSegments = computed(() => {
 
 async function syncSearchingView() {
   loading.value = true
+  syncError.value = false
   releasedNotice.value = false
   otherActiveAlertId.value = null
   try {
     await user.restoreAuth()
+    if (!user.isAuthenticated && user.authPendingOffline) {
+      syncError.value = true
+      return
+    }
+
     const alert = await getAlert(targetAlertId.value)
     if (!alert || alert.status !== 'ACTIVE') {
       search.handleAlertReleased(targetAlertId.value)
@@ -131,6 +138,8 @@ async function syncSearchingView() {
 
     search.applyServerSession(active, alert)
     await tracker.ensureTracking(active, alert)
+  } catch {
+    syncError.value = true
   } finally {
     loading.value = false
   }
@@ -144,6 +153,14 @@ onMounted(() => {
 })
 
 watch(() => route.params.id, syncSearchingView)
+watch(
+  () => user.isAuthenticated,
+  (authed) => {
+    if (authed && !loading.value && (!search.session || syncError.value)) {
+      syncSearchingView()
+    }
+  },
+)
 watch(
   () => search.isSearching,
   (active) => {
@@ -160,6 +177,12 @@ onBeforeUnmount(() => {
 
 <template>
   <p v-if="loading" class="sub">수색 세션을 불러오는 중…</p>
+
+  <section v-else-if="syncError" class="card">
+    <h1 class="ttl">수색 정보를 불러오지 못했습니다</h1>
+    <p class="sub">통신이 돌아오면 자동으로 다시 동기화합니다.</p>
+    <AppButton variant="on" class="mt" @click="syncSearchingView">다시 시도</AppButton>
+  </section>
 
   <section v-else-if="releasedNotice" class="card">
     <h1 class="ttl">해당 경보가 종료되었습니다</h1>
