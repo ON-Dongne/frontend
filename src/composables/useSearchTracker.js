@@ -122,6 +122,13 @@ async function flushBuffer() {
       search.handleAlertReleased(alertId)
     } else if (err?.code === 'SESSION_ENDED') {
       await stopTracker()
+    } else if (err?.code === 'SESSION_NOT_FOUND' || err?.status === 403 || err?.status === 404) {
+      clearBufferedTracks(sessionId)
+      await stopTracker()
+    } else if (err?.status === 400) {
+      const rejectedSeqs = new Set(chunk.map((p) => p.clientSeq))
+      const remaining = readBufferedTracks(sessionId).filter((p) => !rejectedSeqs.has(p.clientSeq))
+      writeBufferedTracks(sessionId, remaining)
     }
   } finally {
     if (trackAbortController === controller) {
