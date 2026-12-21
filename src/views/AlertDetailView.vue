@@ -46,11 +46,13 @@ async function load() {
 }
 watch(() => route.params.id, load, { immediate: true })
 
-// 수색 참여 중 해제를 알게 되면 상세에서 404를 받은 것과 같이 종료 목록에 남긴다 (US3)
-function onSearchFoundReleased(alertId) {
-  markEnded(alertId)
-  alert.value = null
-}
+// 이전 요청의 늦은 404나 수색 참여 중 확인한 해제도 현재 표시 중인 경보에 반영한다.
+watch(
+  () => alert.value != null && isEnded(alert.value.alertId),
+  (ended) => {
+    if (ended) alert.value = null
+  },
+)
 
 const person = computed(() => alert.value?.missingPerson)
 const photo = computed(() =>
@@ -104,7 +106,7 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
       <SearchJoinAction
         :alert-id="alert.alertId"
         :initial-alert="alert"
-        @alert-released="onSearchFoundReleased"
+        @alert-released="markEnded"
       />
     </div>
   </div>
