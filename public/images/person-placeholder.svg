@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="사진 없음">
+  <!-- 실종자 사진이 없거나 불러오지 못할 때 쓰는 대체 이미지. 얼굴을 그리지 않는다. -->
+  <rect width="64" height="64" fill="#e5e7eb"/>
+  <circle cx="32" cy="25" r="11" fill="#9ca3af"/>
+  <path d="M12 60c0-11 9-19 20-19s20 8 20 19z" fill="#9ca3af"/>
+</svg>
