@@ -26,7 +26,7 @@ router.beforeEach(async (to, from) => {
   const user = useUserStore()
   await user.restoreAuth()
 
-  if (to.meta.requiresAuth && !user.isAuthenticated) {
+  if (to.meta.requiresAuth && !user.isAuthenticated && !user.authPendingOffline) {
     savePendingAction({ type: 'ROUTE', to: to.fullPath })
     user.openLoginSheet('로그인이 필요한 화면입니다.')
     return from.matched.length === 0 ? { name: 'home' } : false

@@ -268,11 +268,16 @@ async function syncSearchingView() {
 
     let alert = null
     let alertFetchFailed = false
-    try {
-      alert = await getAlert(alertId)
-    } catch (err) {
+    if (!user.isAuthenticated && user.authPendingOffline) {
       alertFetchFailed = true
-      syncError.value = err?.message || '경보 상태를 확인하지 못했습니다.'
+      syncError.value = '통신이 돌아오면 자동으로 다시 동기화합니다.'
+    } else {
+      try {
+        alert = await getAlert(alertId)
+      } catch (err) {
+        alertFetchFailed = true
+        syncError.value = err?.message || '경보 상태를 확인하지 못했습니다.'
+      }
     }
 
     if (search.releasedAlertIds.has(alertId)) {
@@ -329,6 +334,8 @@ async function syncSearchingView() {
     if (!releasedNotice.value) {
       realtime.start()
     }
+  } catch (err) {
+    syncError.value = err?.message || '수색 정보를 불러오지 못했습니다.'
   } finally {
     loading.value = false
   }
@@ -342,6 +349,14 @@ onMounted(() => {
 })
 
 watch(() => route.params.id, syncSearchingView)
+watch(
+  () => user.isAuthenticated,
+  (authed) => {
+    if (authed && !loading.value && (!search.session || syncError.value)) {
+      syncSearchingView()
+    }
+  },
+)
 watch(
   () => search.releasedAlertIds,
   (releasedSet) => {
