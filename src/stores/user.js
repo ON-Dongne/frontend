@@ -13,6 +13,7 @@ export const useUserStore = defineStore('user', () => {
   const loginSheetOpen = ref(false)
   const loginReason = ref('')
   const pendingStartAlertId = ref(null)
+  const authPendingOffline = ref(false)
 
   const isAuthenticated = computed(() => me.value !== null)
   const isAdmin = computed(() => me.value?.role === 'ADMIN')
@@ -23,6 +24,7 @@ export const useUserStore = defineStore('user', () => {
       return
     }
     me.value = user
+    authPendingOffline.value = false
     radiusKm.value = user.alertRadiusKm ?? radiusKm.value ?? 2
   }
 
@@ -42,21 +44,35 @@ export const useUserStore = defineStore('user', () => {
       localStorage.setItem('accessToken', accessToken)
     }
     setMe(user)
+    authPendingOffline.value = false
     loginSheetOpen.value = false
     loginReason.value = ''
   }
 
   async function restoreAuth() {
-    if (me.value) return me.value
+    if (me.value) {
+      authPendingOffline.value = false
+      return me.value
+    }
     const token = localStorage.getItem('accessToken')
-    if (!token) return null
+    if (!token) {
+      authPendingOffline.value = false
+      return null
+    }
     try {
       const user = await getMe({ silentAuth: true })
       setMe(user)
       return user
-    } catch {
-      localStorage.removeItem('accessToken')
-      me.value = null
+    } catch (err) {
+      // 401일 때만 토큰을 지운다. 통신 오류, 시간 초과, 5xx면 남겨 다음 호출에서 다시 확인한다
+      // (수색 중 통신이 끊긴 채 새로 고쳐도 로그인이 풀리지 않게)
+      if (err?.status === 401) {
+        localStorage.removeItem('accessToken')
+        me.value = null
+        authPendingOffline.value = false
+      } else {
+        authPendingOffline.value = true
+      }
       return null
     }
   }
@@ -101,6 +117,7 @@ export const useUserStore = defineStore('user', () => {
   function clearAuthFor401() {
     localStorage.removeItem('accessToken')
     me.value = null
+    authPendingOffline.value = false
     useSearchStore().abortActiveForAuthLoss()
     openLoginSheet('로그인이 만료되었습니다. 다시 로그인해 주세요.')
   }
@@ -121,6 +138,7 @@ export const useUserStore = defineStore('user', () => {
     loginSheetOpen.value = false
     loginReason.value = ''
     pendingStartAlertId.value = null
+    authPendingOffline.value = false
   }
 
   return {
@@ -131,6 +149,7 @@ export const useUserStore = defineStore('user', () => {
     loginSheetOpen,
     loginReason,
     pendingStartAlertId,
+    authPendingOffline,
     isAuthenticated,
     isAdmin,
     setMe,
