@@ -27,7 +27,6 @@
 - [ ] `npm run build` 통과
 - [ ] 360px 폭에서 확인, 터치 영역 44px 이상
 - [ ] 색은 `tokens.css` 변수만 사용
-- [ ] `docs/screens.md` 상태 갱신
 - [ ] 로그와 캡처에 원좌표, 실명, 원본 사진, 키가 없음
 - [ ] artifact `tasks.md`에서 끝난 작업 체크
 - [ ] 상대가 다른 기기에서 재현함
