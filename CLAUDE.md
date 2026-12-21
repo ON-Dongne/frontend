@@ -10,6 +10,7 @@
 | 헌법 | `../artifact/.specify/memory/constitution.md` |
 | 기능 명세 | `../artifact/specs/<번호-이름>/`의 spec.md, plan.md, contracts/, tasks.md |
 | 화면 시나리오 | 노션 스토리보드 확정본 v2 |
+| 브랜드 컬러·마스코트 기준 | `../artifact/02_design/brand-mascot.md`, `../artifact/assets/mascot-master.png` |
 | 기능 분담과 공통 항목 | `../artifact/01_plan/feature-split.md` |
 
 `../artifact`는 별도 저장소. frontend와 같은 상위 폴더에 있어야 한다.
