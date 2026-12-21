@@ -138,32 +138,65 @@ export async function fetchReportPhotoBlob(reportId, { signal, timeoutMs = 10000
   return res.blob()
 }
 
-// 테스트 경보 (ALT-03). 서버는 실제 경보와 같은 흐름(인상착의 추출 -> 구역 생성 -> 푸시)을 탄다
-// 목 모드에서는 만든 경보를 mocks/alerts에 넣어 홈, 상세, 수색 지도에서도 보이게 한다
-function mockCreate(body) {
-  const alertId = Math.max(...alerts.map((a) => a.alertId)) + 1
-  alerts.unshift({
-    ...body,
-    alertId,
+// 모의 발령 (001 contracts/admin-alerts.md). 목 모드에서는 만든 경보를 mocks/alerts에 넣어 홈·상세에서도 보이게 한다.
+const seedSample = structuredClone(alerts.find((a) => a.alertId === 1))
+const MOCK_EXTRACT_MS = 3000
+
+const nextId = () => Math.max(...alerts.map((a) => a.alertId)) + 1
+const activeSeed = () =>
+  alerts.some((a) => a.status === 'ACTIVE' && a.rawMessage === seedSample.rawMessage)
+
+// 언어 모델 대신, 예시 값 가운데 원문에 그대로 적힌 것만 쓴다
+function mockExtract(raw) {
+  const cm = raw.match(/(\d{3})\s*cm/)
+  const item = (text, colorKey) => (raw.includes(text) ? { text, colorKey } : null)
+  return {
+    extractStatus: 'SUCCESS',
+    heightCm: cm ? Number(cm[1]) : null,
+    bodyType: raw.includes('마른') ? { text: '마른', level: 'THIN' } : null,
+    top: item('빨간 후드티', 'red') ?? item('검정 반소매', 'black'),
+    bottom: item('남색 반바지', 'navy') ?? item('청바지', 'blue'),
+    shoes: item('검정 운동화', 'black'),
+    features: raw.includes('흰머리') ? '흰머리' : null,
+  }
+}
+
+function mockIssue(data, photo) {
+  const alert = {
+    ...data,
+    alertId: nextId(),
     source: 'TEST',
     isTest: true,
-    sourceLabel: 'TEST 모의 발령',
+    sourceLabel: 'TEST · 모의 발령',
     status: 'ACTIVE',
-    regionName: body.lastSeenAddr,
+    regionName: data.lastSeenAddr,
     issuedAt: new Date().toISOString(),
-    releasedAt: null,
-    distanceKm: 0,
-    searcherCount: 0,
-    missingPerson: { personId: alertId, photoUrl: null, ...body.missingPerson },
-    appearance: alerts.find((a) => a.appearance)?.appearance ?? null,
-  })
-  return {
-    alertId,
-    status: 'ACTIVE',
-    extractStatus: 'SUCCESS',
-    zoneCount: 36,
-    pushedCount: body.sendPush ? 12 : 0,
+    missingPerson: {
+      ...data.missingPerson,
+      missingAt: data.missingAt,
+      photoUrl: photo ? URL.createObjectURL(photo) : null,
+    },
+    appearance: {
+      extractStatus: 'PENDING',
+      heightCm: null,
+      bodyType: null,
+      top: null,
+      bottom: null,
+      shoes: null,
+      features: null,
+    },
   }
+  alerts.unshift(alert)
+  setTimeout(() => {
+    if (alert.appearance) alert.appearance = mockExtract(data.rawMessage)
+  }, MOCK_EXTRACT_MS)
+  return { alertId: alert.alertId, status: 'ACTIVE', isTest: true, extractStatus: 'PENDING' }
+}
+
+function mockSeed() {
+  const alertId = nextId()
+  alerts.unshift({ ...structuredClone(seedSample), alertId, issuedAt: new Date().toISOString() })
+  return { alertId, status: 'ACTIVE', isTest: true, extractStatus: 'SUCCESS' }
 }
 
 function mockRelease(alertId) {
@@ -174,8 +207,30 @@ function mockRelease(alertId) {
   return { alertId, status: 'RELEASED', releasedAt }
 }
 
-export const createTestAlert = (body) =>
-  request('POST', '/admin/alerts/test', { body, mock: () => mockCreate(structuredClone(body)) })
+// data는 JSON 파트, photo는 선택 파일이다. 사진 업로드가 오래 걸릴 수 있어 제한 시간을 늘린다
+export function createMockAlert(data, photo) {
+  const form = new FormData()
+  form.append('data', new Blob([JSON.stringify(data)], { type: 'application/json' }))
+  if (photo) form.append('photo', photo)
+  return request('POST', '/admin/alerts/mock', {
+    body: form,
+    timeoutMs: 30000,
+    mock: () => mockIssue(structuredClone(data), photo),
+  })
+}
+
+// 진행 중인 시드 경보가 있으면 409 SEED_ALREADY_ACTIVE
+export const recreateSeed = () =>
+  request('POST', '/admin/alerts/mock/seed', {
+    mock: mockSeed,
+    mockError: activeSeed()
+      ? {
+          status: 409,
+          code: 'SEED_ALREADY_ACTIVE',
+          message: '진행 중인 시드 경보가 이미 있습니다.',
+        }
+      : undefined,
+  })
 
 export const releaseAlert = (alertId) =>
   request('PATCH', `/admin/alerts/${alertId}/release`, { mock: () => mockRelease(alertId) })

@@ -111,6 +111,13 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.bar {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.bar b {
+  min-width: 0;
+}
 .banner {
   display: flex;
   flex-wrap: wrap;
@@ -122,6 +129,7 @@ onMounted(async () => {
   color: var(--on);
   font-size: 14px;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 .dot {
   width: 8px;
