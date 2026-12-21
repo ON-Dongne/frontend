@@ -54,9 +54,13 @@ export const useUserStore = defineStore('user', () => {
       const user = await getMe({ silentAuth: true })
       setMe(user)
       return user
-    } catch {
-      localStorage.removeItem('accessToken')
-      me.value = null
+    } catch (err) {
+      // 401일 때만 토큰을 지운다. 통신 오류·시간 초과·5xx면 남겨 다음 호출에서 다시 확인한다
+      // (수색 중 통신이 끊긴 채 새로 고쳐도 로그인이 풀리지 않게)
+      if (err?.status === 401) {
+        localStorage.removeItem('accessToken')
+        me.value = null
+      }
       return null
     }
   }
