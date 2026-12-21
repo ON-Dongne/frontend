@@ -24,7 +24,7 @@ const changeStatus = (r, status) => {
       스케줄러 {{ summary.schedulerOk ? '정상' : '오류' }} ·
       {{ timeAgo(summary.lastCollectedAt) }} 수집
     </p>
-    <RouterLink :to="{ name: 'admin-test-alert' }" class="new">+ 테스트 경보 보내기</RouterLink>
+    <RouterLink :to="{ name: 'admin-mock' }" class="new">+ 모의 경보 발령</RouterLink>
   </div>
 
   <div v-if="summary" class="kpi">

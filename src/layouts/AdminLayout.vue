@@ -4,7 +4,7 @@
       <b class="logo"><span class="on">ON</span>동네 관리자</b>
       <nav class="nav">
         <RouterLink :to="{ name: 'admin' }">대시보드</RouterLink>
-        <RouterLink :to="{ name: 'admin-test-alert' }">테스트 경보</RouterLink>
+        <RouterLink :to="{ name: 'admin-mock' }">모의 경보</RouterLink>
       </nav>
     </header>
     <main><RouterView /></main>

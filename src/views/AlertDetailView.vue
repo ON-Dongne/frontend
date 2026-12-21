@@ -115,14 +115,24 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
 <style scoped>
 .bar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.back {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  white-space: nowrap;
 }
 .title {
   margin: 0;
   font-size: 17px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .end {
   justify-self: end;
+  max-width: 100%;
 }
 .detail {
   display: grid;
@@ -181,6 +191,7 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 </style>
