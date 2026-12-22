@@ -1,94 +1,97 @@
-# ON동네 frontend
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ON-Dongne/artifact/master/assets/logo-horizontal.png" alt="ON동네 로고" width="300" />
+</p>
 
-> 실종경보가 뜨면 내 주변 시민이 함께 찾는 수색 서비스 — 모바일 웹앱(PWA)
+<h1 align="center">ON동네 — 프론트엔드 (frontend)</h1>
 
-현재 단계는 **프로토타입**이다. 서버 없이 목 데이터로 화면 8개가 동작한다.
+<p align="center">
+  <b>실종경보 연동 시민 모바일 수색 웹앱(PWA) 및 관리자 통합 관제 웹</b><br />
+  운영 서비스: <a href="https://ondongne.site"><b>https://ondongne.site</b></a> |
+  명세 저장소: <a href="https://github.com/ON-Dongne/artifact"><b>ON-Dongne/artifact</b></a> |
+  백엔드: <a href="https://github.com/ON-Dongne/backend"><b>ON-Dongne/backend</b></a>
+</p>
 
-## 실행
+<p align="center">
+  <a href="https://github.com/ON-Dongne/frontend/actions/workflows/ci.yml"><img src="https://github.com/ON-Dongne/frontend/actions/workflows/ci.yml/badge.svg" alt="Frontend CI" /></a>
+  <a href="https://github.com/ON-Dongne/frontend/actions/workflows/cd.yml"><img src="https://github.com/ON-Dongne/frontend/actions/workflows/cd.yml/badge.svg" alt="Production CD" /></a>
+</p>
 
-Node.js 22.18 이상이 필요하다.
+---
+
+## 주요 화면 구성
+
+시민용 화면은 **`360px` 이상 모바일 폭**과 **최소 `44px` 터치 타깃(`var(--tap)`)** 기준으로 설계되었으며, 로그인 없이 열 수 있는 조회 화면과 인증 후 1회 동작 복귀가 적용되는 참여 화면으로 나뉩니다.
+
+| 영역 | 경로 | 인증 | 주요 기능 |
+| :--- | :--- | :--- | :--- |
+| 홈 | `/` | 불필요 | 내 주변 반경(`1`/`2`/`3`/`5km`) 또는 전체 진행 중 실종경보 지도 및 카드 목록 |
+| 실종자 상세 | `/alerts/:id` | 불필요 | 얼굴 비재현 참고용 Three.js 3D 착의 모델(앞/옆/뒤 및 회전), 착의 칩, 문자 원문, 주변 발길 밀집도 미니 지도, 수색/제보/112 연결 |
+| 수색 현황 | `/status` | 불필요 | 진행 중 경보별 합산 Geohash-8 4단계 발길 밀집도 지도 및 실시간 WebSocket 갱신 |
+| 실시간 수색 | `/alerts/:id/searching` | 필요 | 위치 동의 기반 내 이동 경로 표시, 오프라인 위치 버퍼링 및 묶음 재전송, 화면 꺼짐 방지(Wake Lock), 해제 즉시 수집 중단 및 버퍼 비움 |
+| 목격 제보 | `/alerts/:id/report` | 필요 | 직접 접근 금지 안전 안내, 1회성 위치 지정, 사진 압축 첨부 및 목격 메모 전송 |
+| 마이페이지 | `/my` | 필요 | 내 누적 수색 참여 기록 및 기본 조회 반경 설정 |
+| 카카오 콜백 | `/auth/kakao/callback` | 불필요 | 카카오 OAuth 인가 코드 교환 및 로그인 직전 선택 동작 1회 복귀 |
+| 통합 관제 | `/admin` | 관리자 | KPI 요약, 공공 수집 상태 및 수동 수집, 관제 지도, 5개 관제 탭(검증 대기 / 확인 필요 / 사건 연결 / 제보 피드 / 해제 이력), 시연용 합성 참여자 경로 투입, 경보 공식 해제 및 파기 재시도 |
+| 모의 경보 | `/admin/mock` | 관리자 | 시연 및 리허설용 `TEST` 모의 경보 발령과 시드 경보 재생성 |
+
+---
+
+## 기술 스택 및 디자인 토큰 가드
+
+| 구분 | 사용 기술 |
+| :--- | :--- |
+| 프레임워크 및 빌드 | Vue 3 (`<script setup>`, JavaScript), Vite 8, Vue Router 5, Pinia 4 |
+| PWA | `vite-plugin-pwa` (Workbox 정적 프리캐시, `/api/` 및 `/ws/` 네트워크 우회) |
+| 지도 및 3D 시각화 | Kakao Maps JavaScript SDK (`KakaoMap`, 미설정/오프라인 시 `MapPlaceholder` 폴백), Three.js (`Figure3D`, 상세 화면 지연 로드) |
+| 스타일 및 디자인 린트 | 순수 CSS + `src/styles/tokens.css` 디자인 토큰, Canvas/WebGL 전용 `src/styles/canvasTokens.js` 브리지 |
+| 3단계 정적 검사 | `oxlint` + `eslint` + 커스텀 디자인 규칙 검사기(`scripts/lint-design.mjs` — 하드코딩 색상, 임의 z-index 등 차단) |
+
+---
+
+## 로컬 실행 방법
+
+Node.js `22.18.0` 이상(또는 `24.12.0` 이상)이 필요합니다.
 
 ```bash
-cp .env.example .env
+cp .env.example .env.local
 npm install
 npm run dev
 ```
 
-| 명령 | 설명 |
-| --- | --- |
-| `npm run dev` | 개발 서버 |
-| `npm run build` | 배포용 빌드 (`dist/`) |
-| `npm run preview` | 빌드 결과 미리보기 |
-| `npm run lint` | 코드 검사 (oxlint + eslint) |
-| `npm run format` | 코드 정렬 (prettier) |
+| 명령어 | 설명 |
+| :--- | :--- |
+| `npm run dev` | 로컬 개발 서버 실행 (기본 `http://localhost:5173`, `/api` 및 `/ws`는 `localhost:8080` 프록시) |
+| `npm run lint` | 3단계 코드 및 디자인 토큰 검사 (`oxlint` + `eslint` + `lint:design`) |
+| `npm run build` | 프로덕션 정적 번들 및 PWA 서비스 워커 빌드 (`dist/`) |
+| `npm run preview` | 빌드 결과물 로컬 미리보기 |
+| `npm run format` | Prettier 코드 포매팅 |
 
-## 환경 변수
+### 환경 변수 (`.env.local` / `.env.production.local`)
 
-| 이름 | 기본값 | 설명 |
-| --- | --- | --- |
-| `VITE_USE_MOCK` | `true` | `true`면 `src/mocks` 데이터 사용, `false`면 서버 호출 |
-| `VITE_API_BASE_URL` | `/api` | 백엔드 API 주소 |
-| `VITE_KAKAO_JS_KEY` | 없음 | 카카오 지도 JavaScript 키. 없으면 회색 지도로 대신 보인다 |
+| 변수명 | 기본값 | 설명 |
+| :--- | :--- | :--- |
+| `VITE_USE_MOCK` | `true` | `false`로 설정하면 실제 Spring Boot 서버(`/api`, `/ws`)와 통신하며, `true`면 `src/mocks` 데이터를 사용합니다 |
+| `VITE_API_BASE_URL` | `/api` | 백엔드 REST API 기본 경로 |
+| `VITE_KAKAO_JS_KEY` | 없음 | 카카오 지도 JavaScript 앱 키 (키가 없거나 도메인이 등록되지 않은 경우 `MapPlaceholder`로 안전하게 대체 표시) |
 
-## 화면
+---
 
-| 화면 | 주소 | 내용 |
-| --- | --- | --- |
-| 시작 | `/onboard` | 위치 권한 안내, 알림 반경 선택, 카카오 로그인 |
-| 홈 | `/` | 반경 안의 진행 중인 실종경보 |
-| 실종자 상세 | `/alerts/:id` | 3D 인상착의, 인상착의 칩, 경보 원문 |
-| 수색 지도 | `/alerts/:id/zones` | 구역별 수색 인원, 구역 참여 |
-| 수색 중 | `/alerts/:id/searching` | 경과 시간, 112 신고, 제보, 수색 종료 |
-| 제보하기 | `/alerts/:id/report` | 사진·위치·설명으로 목격 제보 |
-| 마이페이지 | `/my` | 수색 기록, 알림 반경 변경 |
-| 관리자 | `/admin` | 현황 요약, 제보 처리 |
-| 테스트 경보 | `/admin/alerts/new` | 시연·개발용 실종경보 만들기, 해제 |
+## 디렉터리 구조
 
-화면 디자인 기준은 [`docs/prototype.html`](docs/prototype.html)이다. 진행 상태는 [`docs/screens.md`](docs/screens.md)에 있다.
-
-## 기술 스택
-
-| 구분 | 사용 |
-| --- | --- |
-| 프레임워크 | Vue 3 (JavaScript, `<script setup>`) |
-| 빌드 | Vite |
-| 라우팅·상태 | Vue Router, Pinia |
-| PWA | vite-plugin-pwa |
-| 스타일 | CSS (`src/styles/tokens.css`의 색·폰트 변수) |
-| 지도 | 카카오 지도 JavaScript SDK (`KakaoMap`) |
-| 3D | Three.js (`Figure3D`) |
-
-카카오 키가 없거나 지도를 못 불러오면 회색 지도로 대신 보인다. 키에 등록된 도메인은 `http://localhost:5173`뿐이라 다른 주소에서는 지도가 뜨지 않는다.
-
-## 폴더 구조
-
-```
+```text
 src/
-├── api/          서버 호출 함수. 모든 호출은 client.js의 request()를 거친다
-├── mocks/        목 데이터 (ERD 구조)
-├── views/        화면 (1화면 = 1파일)
-├── layouts/      MobileLayout(하단 탭), AdminLayout(PC)
-├── components/   common/ alert/ search/
-├── stores/       user(알림 반경), search(현재 경보·수색 세션)
-├── composables/  useTimer, useGeolocation
-├── utils/        시간·인물 표기
-└── styles/       tokens.css, main.css
-docs/
-├── prototype.html  화면 시안
-├── screens.md      화면 목록과 진행 상태
+├── api/            # 도메인별 API 모듈 (모든 요청은 client.js의 request() 공통 계층 경유)
+├── components/
+│   ├── admin/      # 관제 지도, KPI, 동기화 패널, 사건 연결, 제보 피드, 공식 해제 및 이력 패널
+│   ├── alert/      # 경보 카드, Three.js 3D 착의 모델, 대략 위치 원, 출처/TEST 배지, 112 안전 시트
+│   ├── common/     # 공통 버튼, 태그, 모달 시트, 로그인 시트, 토스트, 카카오 지도 래퍼
+│   └── search/     # Geohash-8 발길 밀집도 레이어, 내 이동 경로 레이어, 수색 참여 액션, 위치 권한 시트
+├── composables/    # 실시간 WebSocket(useRealtime), 수색 추적기(useSearchTracker), 경보 최신성, Wake Lock
+├── layouts/        # 시민 모바일 레이아웃(MobileLayout), 단독 화면(SoloLayout), 관제 레이아웃(AdminLayout)
+├── mocks/          # 오프라인/단독 화면 개발용 목 데이터
+├── router/         # public, alert, search, admin 라우트 분리 및 권한/복귀 가드
+├── stores/         # 사용자 인증/반경(user), 진행 중 수색 세션(search), 전역 토스트(toast)
+├── styles/         # 디자인 토큰(tokens.css), Canvas 토큰 브리지(canvasTokens.js), 공통 스타일(main.css)
+├── utils/          # Geohash 디코더, 3D 착의 매핑, 카카오 지도 로더, 좌표 정밀도, 포매터
+└── views/          # 화면 단위 Vue 컴포넌트 (시민 7개 + 관리자 2개 + 인증/권한 보조 화면)
 ```
-
-## 백엔드 연동
-
-1. API 목록은 `../artifact/02_design/api.md`에 있다. 요청·응답 예시는 노션 API 명세 DB에 있다.
-2. 응답 필드 이름은 ERD 컬럼명을 camelCase로 바꾼 것이다 (`last_seen_addr` → `lastSeenAddr`).
-3. 백엔드가 준비되면 `.env`에서 `VITE_USE_MOCK=false`로 바꾼다. 화면 코드는 고치지 않는다.
-
-## 관련 저장소
-
-- 기획·설계 산출물: `../artifact` (요구사항, 유스케이스, ERD, API 명세, WBS)
-- 백엔드: `../backend` (Spring Boot)
-
-## 브랜치
-
-`master`에서 직접 작업하지 않고 `feature/<기능>` 브랜치에서 작업한다. 비슷한 기능의 브랜치가 있으면 그 브랜치를 이어서 쓴다.
