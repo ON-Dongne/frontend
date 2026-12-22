@@ -221,7 +221,7 @@ const miniMapMarkers = computed(() =>
       </div>
       <KakaoMap
         :center="{ lat: alert.lastSeenLat, lng: alert.lastSeenLng }"
-        :level="precision === 'REGION' ? 8 : 5"
+        :level="precision === 'REGION' ? 8 : 3"
         :height="190"
         :markers="miniMapMarkers"
         :label="precision === 'REGION' ? PRECISION_TEXT.REGION : alert.lastSeenAddr"
@@ -234,6 +234,8 @@ const miniMapMarkers = computed(() =>
             :kakao="mapCtx.kakao"
             :cells="densityCells"
             :show-legend="true"
+            :auto-fit="precision !== 'REGION'"
+            :fit-key="alert.alertId"
           />
         </template>
         <p class="map-fallback-note">많이 지나간 길일수록 진하게 보여요 (안 감 / 1~2명 / 3~4명 / 5명+)</p>
@@ -354,7 +356,7 @@ const miniMapMarkers = computed(() =>
   font-weight: 600;
   color: var(--brand);
   text-decoration: none;
-  min-height: 32px;
+  min-height: var(--tap);
   display: inline-flex;
   align-items: center;
 }
