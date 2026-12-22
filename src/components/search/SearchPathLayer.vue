@@ -32,6 +32,7 @@ function redraw() {
       strokeColor: CANVAS_TOKENS.ME,
       strokeOpacity: 0.9,
       strokeStyle: 'solid',
+      zIndex: 2,
     })
     polylines.push(line)
   }

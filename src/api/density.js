@@ -1,0 +1,72 @@
+import { request } from './client'
+import { alerts } from '@/mocks/alerts'
+
+const mockSyntheticStore = new Map()
+
+function buildMockDensity(alertId) {
+  const numericId = Number(alertId)
+  const alert = alerts.find((a) => a.alertId === numericId)
+  if (!alert || alert.status !== 'ACTIVE') return null
+
+  const baseCells = [
+    { cellHash: 'wydm6fc0', participantCount: 1, level: 1 },
+    { cellHash: 'wydm6fc4', participantCount: 3, level: 2 },
+    { cellHash: 'wydm6f8z', participantCount: 6, level: 3 },
+  ]
+  const syntheticCount = mockSyntheticStore.get(numericId) ?? 0
+  const cells = syntheticCount
+    ? baseCells.map((cell, idx) => {
+        const total = cell.participantCount + (idx === 0 ? syntheticCount : Math.ceil(syntheticCount / 2))
+        const level = total >= 5 ? 3 : total >= 3 ? 2 : 1
+        return { ...cell, participantCount: total, level }
+      })
+    : baseCells
+
+  return {
+    alertId: numericId,
+    updatedAt: new Date().toISOString(),
+    cells,
+  }
+}
+
+export const getAlertDensity = (alertId, options = {}) =>
+  request('GET', `/alerts/${alertId}/density`, {
+    ...options,
+    mock: () => buildMockDensity(alertId),
+  })
+
+export const injectSyntheticTracks = (alertId, body, options = {}) =>
+  request('POST', `/admin/alerts/${alertId}/synthetic-tracks`, {
+    ...options,
+    body,
+    mock: () => {
+      const numericId = Number(alertId)
+      const count = Number(body?.participantCount ?? 0)
+      const pointsPer = Number(body?.pointsPerParticipant ?? 20)
+      mockSyntheticStore.set(numericId, (mockSyntheticStore.get(numericId) ?? 0) + count)
+      return {
+        alertId: numericId,
+        batchId: `mock-${Date.now()}`,
+        participantCount: count,
+        pointsInserted: count * pointsPer,
+        cellsUpdated: 3,
+        elapsedMs: 18,
+      }
+    },
+  })
+
+export const deleteSyntheticTracks = (alertId, options = {}) =>
+  request('DELETE', `/admin/alerts/${alertId}/synthetic-tracks`, {
+    ...options,
+    mock: () => {
+      const numericId = Number(alertId)
+      const removed = mockSyntheticStore.get(numericId) ?? 0
+      mockSyntheticStore.delete(numericId)
+      return {
+        alertId: numericId,
+        deletedSyntheticSessions: removed,
+        deletedSyntheticPoints: removed * 20,
+        recalculatedCells: 3,
+      }
+    },
+  })

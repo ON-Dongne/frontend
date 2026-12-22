@@ -1,38 +1,42 @@
-// ERD: USERS, SEARCH_SESSIONS
+// ERD: USERS, SEARCH_SESSIONS (contracts/auth.md, contracts/searches.md)
 import { minutesAgo } from './time'
 
 export const me = {
   userId: 1,
   nickname: '민주',
   role: 'USER',
-  alertRadiusKm: 2,
-  dongName: '역삼동',
 }
 
 export const mySearches = {
-  totalCount: 7,
-  totalMinutes: 300,
+  totalCompletedCount: 2,
+  totalDistanceM: 2140,
   items: [
     {
-      sessionId: 7,
-      alertName: '김○○',
-      zoneName: 'D-4',
-      startedAt: minutesAgo(60 * 24 * 6),
-      result: 'ACTIVE',
+      sessionId: 42,
+      displayStatus: 'ACTIVE',
+      alertId: 1,
+      startedAt: minutesAgo(15),
+      endedAt: null,
+      durationSeconds: 900,
+      distanceM: 420,
     },
     {
-      sessionId: 6,
-      alertName: '이○○',
-      zoneName: 'B-2',
-      startedAt: '2026-11-28T10:00:00+09:00',
-      result: 'FOUND',
+      sessionId: 41,
+      displayStatus: 'COMPLETED',
+      alertId: 1,
+      startedAt: minutesAgo(60 * 24),
+      endedAt: minutesAgo(60 * 24 - 22),
+      durationSeconds: 1350,
+      distanceM: 1240,
     },
     {
-      sessionId: 5,
-      alertName: '박○○',
-      zoneName: 'C-5',
-      startedAt: '2026-11-03T19:00:00+09:00',
-      result: 'RELEASED',
+      sessionId: 19,
+      displayStatus: 'PURGED',
+      alertId: null,
+      startedAt: minutesAgo(60 * 48),
+      endedAt: minutesAgo(60 * 48 - 15),
+      durationSeconds: 900,
+      distanceM: 900,
     },
   ],
 }

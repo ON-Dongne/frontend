@@ -8,9 +8,6 @@ export const getMe = ({ silentAuth = false } = {}) =>
     mock: me,
   })
 
-export const updateRadius = (alertRadiusKm) =>
-  request('PUT', '/users/me/radius', { body: { alertRadiusKm }, mock: { ...me, alertRadiusKm } })
-
 export const getMySearches = () =>
   request('GET', '/users/me/searches', {
     mock: mySearches,

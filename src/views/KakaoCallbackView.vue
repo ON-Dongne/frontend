@@ -5,6 +5,7 @@ import { loginKakao } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { clearPendingAction } from '@/utils/pendingAction'
 import AppButton from '@/components/common/AppButton.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,17 +34,22 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="solo">
-    <template v-if="errorMessage">
-      <h1 class="ttl">로그인을 마치지 못했어요</h1>
-      <p class="sub">{{ errorMessage }}</p>
-      <AppButton variant="on" class="mt" @click="router.replace({ name: 'home' })">
-        홈으로 돌아가기
-      </AppButton>
-    </template>
-    <template v-else>
-      <h1 class="ttl">로그인 확인 중…</h1>
-      <p class="sub">잠시만 기다려 주세요.</p>
-    </template>
-  </main>
+  <StatePanel
+    v-if="errorMessage"
+    variant="error"
+    heading-tag="h1"
+    title="로그인을 마치지 못했어요"
+    :description="errorMessage"
+  >
+    <AppButton variant="on" @click="router.replace({ name: 'home' })">
+      홈으로 돌아가기
+    </AppButton>
+  </StatePanel>
+  <StatePanel
+    v-else
+    variant="loading"
+    heading-tag="h1"
+    title="로그인 확인 중…"
+    description="잠시만 기다려 주세요."
+  />
 </template>
