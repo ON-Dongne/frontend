@@ -1,22 +1,38 @@
 <script setup>
 import { ref, shallowRef, markRaw, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { getAlerts } from '@/api/alerts'
-import { getAdminMetrics, getAdminAlertReports } from '@/api/admin'
+import {
+  getAdminAlertReports,
+  getAdminAlertList,
+  getAdminDashboard,
+  getAdminMetricsOrMock,
+} from '@/api/admin'
 import { getAlertDensity, injectSyntheticTracks, deleteSyntheticTracks } from '@/api/density'
 import { useRealtime } from '@/composables/useRealtime'
 import { useToastStore } from '@/stores/toast'
 import { personLabel } from '@/utils/format'
-import KakaoMap from '@/components/common/KakaoMap.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
 import AdminReportFeed from '@/components/admin/AdminReportFeed.vue'
+import KpiRow from '@/components/admin/KpiRow.vue'
+import SyncStatusPanel from '@/components/admin/SyncStatusPanel.vue'
+import AdminAlertMap from '@/components/admin/AdminAlertMap.vue'
+import PendingAlertReview from '@/components/admin/PendingAlertReview.vue'
+import HiddenAlertList from '@/components/admin/HiddenAlertList.vue'
+import IncidentLinkPanel from '@/components/admin/IncidentLinkPanel.vue'
+import ReleaseButtonSlot from '@/components/admin/ReleaseButtonSlot.vue'
+
+// 003 S-08: KPI·동기화 상태·경보 목록을 30초마다 다시 불러온다(research 7절). 제보·밀집도 실시간은 004 연결이 맡는다
+const REFRESH_MS = 30000
 
 const router = useRouter()
 const toast = useToastStore()
 
 const alerts = ref([])
 const selectedAlertId = ref(null)
-const metrics = ref({ activeSearchers: 0, unhandledReports: 0 })
+const metrics = ref({ activeSearchers: 0, unhandledReports: 0, isMock: false })
+const dashboard = ref(null)
+const activeTab = ref('pending')
+let refreshTimer = null
 const reports = ref([])
 const reportsLoading = ref(false)
 const densityCells = ref([])
@@ -38,6 +54,18 @@ const selectedAlert = computed(
   () => alerts.value.find((a) => Number(a.alertId) === Number(selectedAlertId.value)) ?? null,
 )
 
+// 진행 중 경보 전부(공개 여부 상관없이). 공개 경보만이 아니라 숨긴 경보도 관제 대상이다
+const pendingAlerts = computed(() => alerts.value.filter((a) => a.visibility === 'PENDING_REVIEW'))
+const hiddenAlerts = computed(() => alerts.value.filter((a) => a.visibility?.startsWith('HIDDEN_')))
+const collectedAlerts = computed(() => alerts.value.filter((a) => !a.isTest))
+
+const TABS = computed(() => [
+  { key: 'pending', label: '검증 대기', count: pendingAlerts.value.length },
+  { key: 'hidden', label: '확인 필요', count: hiddenAlerts.value.length },
+  { key: 'incident', label: '사건 연결', count: null },
+  { key: 'reports', label: '제보 피드', count: metrics.value.unhandledReports },
+])
+
 const isSelectedTest = computed(() =>
   Boolean(selectedAlert.value?.isTest || selectedAlert.value?.source === 'TEST'),
 )
@@ -53,15 +81,9 @@ const mapCenter = computed(() => {
   return { lat: 37.5006, lng: 127.0364 }
 })
 
+// 경보 핀은 AdminAlertMap이 그리고, 여기서는 선택 경보의 제보 핀만 넘긴다
 const mapMarkers = computed(() => {
   const list = []
-  if (selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null) {
-    list.push({
-      lat: selectedAlert.value.lastSeenLat,
-      lng: selectedAlert.value.lastSeenLng,
-      type: 'alert',
-    })
-  }
   for (const r of reports.value) {
     if (r.lat == null || r.lng == null) continue
     list.push({
@@ -84,11 +106,12 @@ function onMapReady(ctx) {
 
 async function loadMetrics(alertId = selectedAlertId.value) {
   try {
-    const res = await getAdminMetrics(alertId, { suppressToast: true })
+    const res = await getAdminMetricsOrMock(alertId)
     if (res) {
       metrics.value = {
         activeSearchers: res.activeSearchers ?? 0,
         unhandledReports: res.unhandledReports ?? 0,
+        isMock: Boolean(res.isMock),
       }
     }
   } catch {
@@ -139,9 +162,17 @@ async function loadDensity(alertId) {
   }
 }
 
+async function loadDashboard() {
+  try {
+    dashboard.value = await getAdminDashboard({ suppressToast: true })
+  } catch {
+    // 기존 값 유지
+  }
+}
+
 async function loadAlerts() {
   try {
-    const list = (await getAlerts({})) ?? []
+    const list = (await getAdminAlertList(null, { suppressToast: true })) ?? []
     alerts.value = list
     if (!alerts.value.length) {
       selectedAlertId.value = null
@@ -160,7 +191,7 @@ async function loadAlerts() {
 
 async function resyncAll() {
   const prevId = selectedAlertId.value
-  await loadAlerts()
+  await Promise.all([loadAlerts(), loadDashboard()])
   if (selectedAlertId.value !== prevId) {
     // watch(selectedAlertId)가 지표, 제보, 밀집도 재조회를 1회 수행하므로 중복 요청을 피한다
     return
@@ -249,6 +280,15 @@ function onSelectMarker(reportId) {
   selectedReportId.value = Number(reportId)
 }
 
+function onSelectAlert(alertId) {
+  selectedAlertId.value = Number(alertId)
+}
+
+// 검증·연결을 바꾼 뒤 경보 목록과 KPI를 바로 다시 불러온다
+async function onAdminChanged() {
+  await Promise.all([loadAlerts(), loadDashboard()])
+}
+
 async function onInjectSynthetic() {
   if (!isSelectedTest.value || syntheticBusy.value) return
   const count = Math.min(500, Math.max(1, Number(syntheticCount.value) || 50))
@@ -303,10 +343,16 @@ watch(selectedAlertId, (nextId) => {
 onMounted(async () => {
   await resyncAll()
   startRealtime()
+  refreshTimer = setInterval(() => {
+    loadAlerts()
+    loadDashboard()
+    loadMetrics(selectedAlertId.value)
+  }, REFRESH_MS)
 })
 
 onBeforeUnmount(() => {
   stopRealtime()
+  clearInterval(refreshTimer)
 })
 </script>
 
@@ -321,7 +367,9 @@ onBeforeUnmount(() => {
           aria-label="관제 대상 경보 선택"
         >
           <option v-for="a in alerts" :key="a.alertId" :value="a.alertId">
-            #{{ a.alertId }} {{ personLabel(a.missingPerson) }} ({{ a.source }})
+            #{{ a.alertId }} {{ personLabel(a.missingPerson) }} ({{ a.source }}){{
+              a.statusLabel ? ` · ${a.statusLabel}` : ''
+            }}
           </option>
         </select>
         <span v-else class="sub">진행 중인 경보가 없습니다.</span>
@@ -337,37 +385,28 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <RouterLink :to="newAlertRoute" class="new">+ 모의 경보 보내기</RouterLink>
-    </div>
-
-    <div class="kpi">
-      <div class="kpi-card">
-        <b>{{ alerts.length }}</b>
-        <span>진행 중 경보</span>
-      </div>
-      <div class="kpi-card">
-        <b>{{ metrics.activeSearchers }}</b>
-        <span>현재 수색 참여자</span>
-      </div>
-      <div class="kpi-card">
-        <b>{{ metrics.unhandledReports }}</b>
-        <span>미처리 제보</span>
-      </div>
-      <div class="kpi-card">
-        <b>{{ densityCells.length }}</b>
-        <span>발길 셀 수</span>
+      <div class="top-right">
+        <ReleaseButtonSlot v-if="selectedAlert" :alert-id="Number(selectedAlert.alertId)" />
+        <RouterLink :to="newAlertRoute" class="new">+ 모의 경보 보내기</RouterLink>
       </div>
     </div>
 
+    <KpiRow :dashboard="dashboard" :metrics="metrics" />
     <div class="main-grid">
+      <aside class="side-col">
+        <SyncStatusPanel :sources="dashboard?.sources ?? []" :updated-at="dashboard?.updatedAt ?? null" />
+      </aside>
+
       <section class="map-col">
-        <KakaoMap
+        <AdminAlertMap
+          :alerts="alerts"
+          :selected-alert-id="selectedAlertId != null ? Number(selectedAlertId) : null"
           :center="mapCenter"
-          :level="5"
+          :extra-markers="mapMarkers"
           :height="360"
-          :markers="mapMarkers"
           :label="selectedAlert?.lastSeenAddr || '관제 지도'"
           @ready="onMapReady"
+          @select-alert="onSelectAlert"
           @select-marker="onSelectMarker"
         >
           <template #layers>
@@ -379,7 +418,7 @@ onBeforeUnmount(() => {
             />
           </template>
           <p class="map-fallback">지도를 불러오지 못했어요. 우측 피드에서 제보를 확인할 수 있습니다.</p>
-        </KakaoMap>
+        </AdminAlertMap>
 
         <section v-if="isSelectedTest" class="synthetic-box">
           <div class="syn-head">
@@ -414,7 +453,25 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="feed-col">
+        <div class="tabs" role="tablist" aria-label="관제 탭">
+          <button
+            v-for="t in TABS"
+            :key="t.key"
+            type="button"
+            role="tab"
+            class="tab"
+            :class="{ on: activeTab === t.key }"
+            :aria-selected="activeTab === t.key"
+            @click="activeTab = t.key"
+          >
+            {{ t.label }}<span v-if="t.count" class="count">{{ t.count }}</span>
+          </button>
+        </div>
+        <PendingAlertReview v-if="activeTab === 'pending'" :alerts="pendingAlerts" @changed="onAdminChanged" />
+        <HiddenAlertList v-else-if="activeTab === 'hidden'" :alerts="hiddenAlerts" @select-alert="onSelectAlert" />
+        <IncidentLinkPanel v-else-if="activeTab === 'incident'" :alerts="collectedAlerts" @changed="onAdminChanged" />
         <AdminReportFeed
+          v-else
           :alert-id="selectedAlertId != null ? Number(selectedAlertId) : null"
           :reports="reports"
           :loading="reportsLoading"
@@ -484,28 +541,54 @@ onBeforeUnmount(() => {
   font-weight: 700;
   text-decoration: none;
 }
-.kpi {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.top-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
-.kpi-card {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 12px;
+.side-col {
+  display: grid;
+  gap: 10px;
+  align-content: start;
 }
-.kpi-card b {
-  display: block;
-  font-size: 22px;
+.feed-col {
+  display: grid;
+  gap: 10px;
+  align-content: start;
 }
-.kpi-card span {
-  font-size: 12px;
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
   color: var(--mute);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tab.on {
+  color: var(--on-ink);
+  border-bottom-color: var(--brand);
+}
+.count {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 11px;
 }
 .main-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -578,14 +661,19 @@ onBeforeUnmount(() => {
   color: var(--ok);
   font-weight: 600;
 }
+@media (max-width: 1200px) {
+  .main-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .side-col {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+}
 @media (max-width: 900px) {
   .main-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 600px) {
-  .kpi {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+
 </style>

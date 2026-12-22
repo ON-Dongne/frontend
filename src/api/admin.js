@@ -1,5 +1,5 @@
 import { ApiError, notifyUnauthorized, request } from './client'
-import { adminSummary } from '@/mocks/admin'
+import { adminSummary, sourceStates } from '@/mocks/admin'
 import { reports } from '@/mocks/reports'
 import { alerts } from '@/mocks/alerts'
 
@@ -234,3 +234,144 @@ export const recreateSeed = () =>
 
 export const releaseAlert = (alertId) =>
   request('PATCH', `/admin/alerts/${alertId}/release`, { mock: () => mockRelease(alertId) })
+
+// ── 003 관제 API (contracts/admin-sync.md). 목 모드에서는 mocks/alerts의 진행 중 경보와 mocks/admin의 출처 상태로 답한다 ──
+
+const visibilityOf = (a) => a.visibility ?? 'PUBLIC'
+
+const STATUS_LABEL = {
+  PENDING_REVIEW: '검증 대기',
+  HIDDEN_MISSING: '목록에서 사라짐 · 확인 필요',
+  HIDDEN_EXPIRED: '기한 만료 · 확인 필요',
+}
+
+function toAdminAlert(a) {
+  const visibility = visibilityOf(a)
+  const pending = visibility === 'PENDING_REVIEW'
+  return {
+    alertId: a.alertId,
+    source: a.source,
+    isTest: a.source === 'TEST',
+    visibility,
+    statusLabel: STATUS_LABEL[visibility] ?? null,
+    incidentId: a.incidentId ?? null,
+    coordPrecision: a.coordPrecision ?? 'EXACT',
+    regionName: a.regionName,
+    lastSeenAddr: a.lastSeenAddr,
+    lastSeenLat: a.lastSeenLat,
+    lastSeenLng: a.lastSeenLng,
+    issuedAt: a.issuedAt,
+    missingPerson: a.missingPerson,
+    missCount: a.missCount ?? 0,
+    lastSeenInSourceAt: a.source === 'TEST' ? null : a.issuedAt,
+    expiresAt: null,
+    extractStatus: a.appearance?.extractStatus ?? null,
+    ...(pending && { rawMessage: a.rawMessage, appearance: a.appearance }),
+  }
+}
+
+const activeMockAlerts = () => alerts.filter((a) => a.status === 'ACTIVE')
+
+function mockDashboard() {
+  const active = activeMockAlerts()
+  const collected = active.filter((a) => a.source !== 'TEST')
+  const count = (pred) => collected.filter(pred).length
+  return {
+    activeAlerts: {
+      public: count((a) => visibilityOf(a) === 'PUBLIC'),
+      pendingReview: count((a) => visibilityOf(a) === 'PENDING_REVIEW'),
+      hidden: count((a) => visibilityOf(a).startsWith('HIDDEN_')),
+      test: active.length - collected.length,
+    },
+    sources: sourceStates,
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+/** KPI(경보 수)와 출처별 동기화 상태. 30초마다 다시 부른다(research 7절) */
+export const getAdminDashboard = (options = {}) =>
+  request('GET', '/admin/dashboard', { ...options, mock: mockDashboard })
+
+/** 관제용 진행 중 경보 전부. visibility로 거른다(PENDING_REVIEW, HIDDEN_MISSING, HIDDEN_EXPIRED) */
+export const getAdminAlertList = (visibility = null, options = {}) =>
+  request('GET', '/admin/alerts', {
+    ...options,
+    params: visibility ? { visibility } : undefined,
+    mock: () =>
+      activeMockAlerts()
+        .filter((a) => !visibility || visibilityOf(a) === visibility)
+        .map(toAdminAlert),
+  })
+
+function mockVerify(source, alertId, result) {
+  const state = sourceStates.find((s) => s.source === source)
+  if (result === 'CORRECT') {
+    Object.assign(state, { verified: true, unverifiedReason: null, verifiedAt: new Date().toISOString() })
+    for (const a of activeMockAlerts()) {
+      if (a.source === source && visibilityOf(a) === 'PENDING_REVIEW') a.visibility = 'PUBLIC'
+    }
+  } else {
+    state.unverifiedReason = 'MAPPING_WRONG'
+  }
+  return structuredClone(state)
+}
+
+/** 변환 확인. result는 CORRECT 또는 WRONG. 이미 검증됐으면 409 SOURCE_ALREADY_VERIFIED */
+export const verifySource = (source, alertId, result) =>
+  request('POST', `/admin/sync/sources/${source}/verify`, {
+    body: { alertId, result },
+    mock: () => mockVerify(source, alertId, result),
+    mockError: sourceStates.find((s) => s.source === source)?.verified
+      ? { status: 409, code: 'SOURCE_ALREADY_VERIFIED', message: '이미 검증된 출처입니다.' }
+      : undefined,
+  })
+
+let mockIncidentSeq = 100
+
+function mockLinkError(alertIds) {
+  const picked = alertIds.map((id) => activeMockAlerts().find((a) => a.alertId === Number(id)))
+  if (picked.length !== 2 || picked.some((a) => !a || a.source === 'TEST') || picked[0].source === picked[1].source) {
+    return { status: 400, code: 'INVALID_LINK', message: '출처가 서로 다른 진행 중 수집 경보 두 개만 연결할 수 있습니다.' }
+  }
+  if (picked.some((a) => a.incidentId != null)) {
+    return { status: 409, code: 'ALREADY_LINKED', message: '이미 다른 사건에 연결된 경보입니다.' }
+  }
+  return undefined
+}
+
+/** 출처가 다른 두 수집 경보를 같은 사건으로 연결한다. 201 { incidentId } */
+export const linkIncident = (alertIds) =>
+  request('POST', '/admin/incidents', {
+    body: { alertIds },
+    mockError: mockLinkError(alertIds),
+    mock: () => {
+      const incidentId = ++mockIncidentSeq
+      for (const id of alertIds) {
+        const a = alerts.find((x) => x.alertId === Number(id))
+        if (a) a.incidentId = incidentId
+      }
+      return { incidentId }
+    },
+  })
+
+/** 사건 연결을 푼다. 경보와 수색 기록은 그대로다 */
+export const unlinkIncident = (incidentId) =>
+  request('DELETE', `/admin/incidents/${incidentId}`, {
+    mock: () => {
+      for (const a of alerts) if (a.incidentId === incidentId) a.incidentId = null
+      return null
+    },
+  })
+
+/**
+ * 004 관제 지표(수색 중 인원·미처리 제보). 004 서버가 없어 404면 목 값에 isMock: true를 붙여 "목 데이터"로 보여 준다(FR-025)
+ */
+export async function getAdminMetricsOrMock(alertId = null) {
+  try {
+    const res = await getAdminMetrics(alertId, { suppressToast: true })
+    return { ...res, isMock: USE_MOCK }
+  } catch (err) {
+    if (err?.status === 404) return { ...mockMetrics(alertId), isMock: true }
+    throw err
+  }
+}
