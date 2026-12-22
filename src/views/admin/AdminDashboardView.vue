@@ -557,15 +557,19 @@ onBeforeUnmount(() => {
   gap: 10px;
   align-content: start;
 }
+/* 좁은 화면(360px)에서 탭 4개가 두 줄로 갈라지지 않게 한 줄로 두고 옆으로 밀어 본다 */
 .tabs {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--line);
 }
 .tab {
+  flex: none;
   min-height: var(--tap);
-  padding: 0 12px;
+  padding: 0 10px;
+  white-space: nowrap;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
