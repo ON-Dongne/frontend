@@ -2,17 +2,25 @@
 // 참고용 착의 모델 (001 FR-016, 헌법 II). 착의로 옷 색·키·체형만 바꾼 마네킹이다.
 // 얼굴(눈·코·입·피부 질감)과 머리카락은 만들지 않는다. 앞·옆·뒤 버튼과 드래그로 돌린다.
 // three는 이 화면에서만 불러온다. WebGL이 없으면 그림으로 대신한다.
+// 나이에 맞는 연령 몸에 착의 종류대로 의상 파츠를 조립한 마네킹(GLB)으로 그리고, 버튼 없이 계속 제자리걸음한다.
+// 모형을 받지 못하면 도형 인형으로 그린다 (006).
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { figureSpec } from '@/utils/appearance3d'
+import { figureSpec, AGE_GROUPS } from '@/utils/appearance3d'
+import { loadOutfit, createOutfit, disposeOutfit } from './mannequin'
 
 const props = defineProps({
   appearance: { type: Object, default: null },
+  // missingPerson.age. 0세와 null(미상)을 구분한다 (006 FR-015)
+  age: { type: Number, default: null },
 })
 
 const el = ref(null)
-const failed = ref(false)
-const spec = computed(() => figureSpec(props.appearance))
+const spec = computed(() => figureSpec(props.appearance, props.age))
+// loading: 마네킹 준비 중(무대 비움) / mannequin / shapes: 도형 인형 / svg: WebGL 없음
+const status = ref('loading')
+const failed = computed(() => status.value === 'svg')
 const bodyUnknown = computed(() => !props.appearance?.bodyType?.level)
+const ageUnknown = computed(() => spec.value.ageUnknown)
 
 const VIEWS = [
   { key: 'front', label: '앞', angle: 0 },
@@ -24,9 +32,15 @@ const view = ref('front') // 드래그로 돌리면 null
 let THREE = null
 let scene = null
 let figure = null
+let figureIsMannequin = false
+let mixer = null
+let seq = 0 // 그리기 순번. 늦게 끝난 모형 준비가 다른 착의나 떠난 화면을 덮어쓰지 않게 한다
 let stop = () => {}
 let turnTo = () => {}
+let frameTo = () => {}
 let requestRender = () => {}
+let startLoop = () => {}
+let stopLoop = () => {}
 
 function show(v) {
   view.value = v.key
@@ -122,21 +136,65 @@ function buildFigure(spec) {
 }
 
 function disposeFigure() {
+  stopLoop()
+  if (mixer) {
+    mixer.stopAllAction()
+    mixer.uncacheRoot(figure)
+    mixer = null
+  }
   if (!figure) return
-  figure.traverse((o) => {
-    o.geometry?.dispose()
-    o.material?.dispose()
-  })
+  if (figureIsMannequin) {
+    disposeOutfit(figure)
+  } else {
+    figure.traverse((o) => {
+      o.geometry?.dispose()
+      o.material?.dispose()
+    })
+  }
   scene.remove(figure)
   figure = null
 }
 
-function redraw() {
-  if (!scene) return
-  disposeFigure()
-  figure = buildFigure(spec.value)
+// 모형 꼭대기 높이(m). 연령 기준 키 × 배율에 모자를 더한다. 화면 맞춤에만 쓰고 표시하지 않는다
+function topOf(s, isMannequin) {
+  if (!isMannequin) return 1.75 * s.height
+  return (AGE_GROUPS[s.ageGroup].baseCm / 100) * s.modelScale + (s.outfit.hat ? 0.1 : 0)
+}
+
+function place(next, isMannequin, clip, s) {
+  figure = next
+  figureIsMannequin = isMannequin
+  status.value = isMannequin ? 'mannequin' : 'shapes'
   scene.add(figure)
-  requestRender()
+  frameTo(topOf(s, isMannequin))
+  if (clip) {
+    // 버튼 없이 계속 걷는다. 움직임 줄이기 설정은 보지 않는다 (006 FR-020)
+    mixer = new THREE.AnimationMixer(figure)
+    mixer.clipAction(clip).play()
+    startLoop()
+  } else {
+    requestRender()
+  }
+}
+
+async function redraw() {
+  if (!scene) return
+  const mine = ++seq
+  const s = spec.value
+  disposeFigure()
+  status.value = 'loading'
+  requestRender() // 이전 인형을 지운 빈 무대
+  let built = null
+  try {
+    const loaded = await loadOutfit(s)
+    if (mine !== seq || !scene) return
+    built = createOutfit(THREE, loaded, s)
+  } catch {
+    // 몸이나 파츠 하나라도 받지 못하거나 뼈대가 맞지 않으면 도형 인형으로 대신한다
+  }
+  if (mine !== seq || !scene) return
+  if (built) place(built.group, true, built.clip, s)
+  else place(buildFigure(s), false, null, s)
 }
 
 onMounted(async () => {
@@ -147,7 +205,7 @@ onMounted(async () => {
       import('three/addons/controls/OrbitControls.js'),
     ])
   } catch {
-    failed.value = true
+    status.value = 'svg'
     return
   }
   const box = el.value
@@ -157,10 +215,11 @@ onMounted(async () => {
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   } catch {
-    failed.value = true
+    status.value = 'svg'
     return
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  // 고해상도 휴대전화의 발열·배터리를 줄이려고 선명도 상한을 1.5로 둔다 (006 FR-013)
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
   box.append(renderer.domElement)
 
   scene = new THREE.Scene()
@@ -176,19 +235,65 @@ onMounted(async () => {
   shadow.rotation.x = -Math.PI / 2
   scene.add(shadow)
 
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
-  const DISTANCE = 3.8
+  const FOV = 30
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 30)
+  let distance = 3.8
+  let eye = 1.1
 
-  // 자동 회전이 없는 정지 화면에서 매 프레임 WebGL을 다시 그리지 않고 시점·크기·모델 변경 시에만 1회 렌더링한다
-  let frame = 0
-  const render = () => {
-    frame = 0
-    if (!scene) return
+  let renders = 0
+  const draw = () => {
     renderer.render(scene, camera)
+    renders++
   }
+
+  // 걷는 중이고 보일 때만 초당 30프레임으로 다시 그린다 (006 FR-013, FR-023)
+  const STEP = 1 / 30
+  let walkVisible = !document.hidden
+  let inView = true
+  let loop = 0
+  let last = 0
+  let acc = 0
+  const tick = (t) => {
+    loop = 0
+    if (!scene || !mixer || !walkVisible) return
+    loop = requestAnimationFrame(tick)
+    if (last) acc += (t - last) / 1000
+    last = t
+    if (acc < STEP - 0.004) return
+    mixer.update(Math.min(acc, 0.1)) // 숨김 뒤 돌아올 때 동작이 튀지 않게 묶는다
+    acc = 0
+    draw()
+  }
+  startLoop = () => {
+    if (loop || !scene || !mixer || !walkVisible) return
+    last = 0
+    acc = STEP
+    loop = requestAnimationFrame(tick)
+  }
+  stopLoop = () => {
+    if (loop) cancelAnimationFrame(loop)
+    loop = 0
+  }
+  const updateVisible = () => {
+    walkVisible = !document.hidden && inView
+    if (walkVisible) startLoop()
+    else stopLoop()
+  }
+  document.addEventListener('visibilitychange', updateVisible)
+  const io = new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting
+    updateVisible()
+  })
+  io.observe(box)
+
+  // 정지 화면(도형 인형·걷지 않는 마네킹)은 매 프레임 다시 그리지 않고 시점·크기·모델 변경 시에만 1회 렌더링한다
+  let frame = 0
   requestRender = () => {
-    if (frame || !scene) return
-    frame = requestAnimationFrame(render)
+    if (frame || !scene || loop) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      if (scene) draw()
+    })
   }
 
   let dragging = false
@@ -206,9 +311,19 @@ onMounted(async () => {
   controls.addEventListener('end', () => (dragging = false))
 
   turnTo = (angle) => {
-    camera.position.set(Math.sin(angle) * DISTANCE, 1.1, Math.cos(angle) * DISTANCE)
+    camera.position.set(Math.sin(angle) * distance, eye, Math.cos(angle) * distance)
     controls.update()
     requestRender()
+  }
+  // 모형 높이에 맞춰 무대를 꽉 채우고, 아래 안내 문구에 발이 가리지 않게 모형을 조금 위로 올린다 (006 FR-031)
+  frameTo = (top) => {
+    const h = top * 1.16
+    const angle = Math.atan2(camera.position.x, camera.position.z)
+    distance = h / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+    controls.target.set(0, top * 0.5, 0)
+    eye = top * 0.52
+    shadow.scale.setScalar(Math.max(top / 1.7, 0.6))
+    turnTo(angle)
   }
   turnTo(VIEWS.find((v) => v.key === view.value)?.angle ?? 0)
 
@@ -218,29 +333,68 @@ onMounted(async () => {
     renderer.setSize(w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
-    if (scene && figure) renderer.render(scene, camera)
+    if (scene && figure) draw()
     else requestRender()
   }
   const ro = new ResizeObserver(resize)
   ro.observe(box)
   resize()
 
+  // 개발 모드에서만 재현용으로 표시 상태와 그리기 자원 수를 내놓는다 (006 research 8)
+  const devHook = import.meta.env.DEV
+    ? {
+        get mode() {
+          return status.value
+        },
+        get figure() {
+          return figure
+        },
+        get ageGroup() {
+          return spec.value.ageGroup
+        },
+        get outfit() {
+          return spec.value.outfit
+        },
+        get walking() {
+          return !!mixer
+        },
+        get visible() {
+          return walkVisible
+        },
+        get mixerTime() {
+          return mixer?.time ?? null
+        },
+        get renders() {
+          return renders
+        },
+        info: renderer.info,
+      }
+    : null
+  if (devHook) window.__figure3d = devHook
+
   redraw()
 
   stop = () => {
+    seq++ // 진행 중인 모형 준비 결과를 버린다
     if (frame) {
       cancelAnimationFrame(frame)
       frame = 0
     }
     requestRender = () => {}
+    stopLoop()
+    startLoop = () => {}
+    document.removeEventListener('visibilitychange', updateVisible)
+    io.disconnect()
     ro.disconnect()
     controls.dispose()
     disposeFigure()
     shadow.geometry.dispose()
     shadow.material.dispose()
     renderer.dispose()
+    renderer.forceContextLoss()
     renderer.domElement.remove()
     scene = null
+    if (devHook && window.__figure3d === devHook) delete window.__figure3d
   }
 })
 
@@ -252,7 +406,10 @@ onBeforeUnmount(() => stop())
   <div class="figure">
     <div class="badges">
       <span class="badge ref">참고용 착의 모델 <span class="keep">(얼굴 비재현)</span></span>
-      <span v-if="bodyUnknown" class="badge">체형 미상</span>
+      <span v-if="bodyUnknown || ageUnknown" class="unknowns">
+        <span v-if="bodyUnknown" class="badge">체형 미상</span>
+        <span v-if="ageUnknown" class="badge">연령 미상</span>
+      </span>
     </div>
     <div v-if="!failed" ref="el" class="stage"></div>
     <svg v-else viewBox="0 0 60 120" aria-hidden="true">
@@ -275,7 +432,10 @@ onBeforeUnmount(() => stop())
       </button>
     </div>
     <p class="hint">
-      <template v-if="!failed">드래그하면 돌아가요 · </template>문자에 없는 부분은 회색이에요
+      <template v-if="status === 'loading'">모형을 불러오는 중이에요</template>
+      <template v-else>
+        <template v-if="!failed">드래그하면 돌아가요 · </template>문자에 없는 부분은 회색이에요
+      </template>
     </p>
   </div>
 </template>
@@ -315,6 +475,11 @@ onBeforeUnmount(() => stop())
   line-height: 1.35;
   word-break: keep-all;
 }
+.unknowns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .ref {
   background: var(--ink);
   color: var(--card);
@@ -324,7 +489,8 @@ onBeforeUnmount(() => stop())
 }
 .stage {
   position: absolute;
-  inset: 76px 0 36px; /* 위쪽 배지 및 버튼 줄과 아래 안내 문구가 모델을 가리지 않게 비운다 */
+  /* 모형은 가운데라 양 모서리의 배지·버튼과 겹치지 않는다. 아래 안내 문구에는 발이 가리지 않게 비운다 */
+  inset: 52px 0 30px;
   touch-action: pan-y;
   cursor: grab;
 }
