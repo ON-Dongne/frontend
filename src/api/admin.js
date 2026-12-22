@@ -199,14 +199,6 @@ function mockSeed() {
   return { alertId, status: 'ACTIVE', isTest: true, extractStatus: 'SUCCESS' }
 }
 
-function mockRelease(alertId) {
-  const alert = alerts.find((a) => a.alertId === alertId)
-  const releasedAt = new Date().toISOString()
-  if (alert)
-    Object.assign(alert, { status: 'RELEASED', releasedAt, missingPerson: null, appearance: null })
-  return { alertId, status: 'RELEASED', releasedAt }
-}
-
 // data는 JSON 파트, photo는 선택 파일이다. 사진 업로드가 오래 걸릴 수 있어 제한 시간을 늘린다
 export function createMockAlert(data, photo) {
   const form = new FormData()
@@ -231,9 +223,6 @@ export const recreateSeed = () =>
         }
       : undefined,
   })
-
-export const releaseAlert = (alertId) =>
-  request('PATCH', `/admin/alerts/${alertId}/release`, { mock: () => mockRelease(alertId) })
 
 // ── 003 관제 API (contracts/admin-sync.md). 목 모드에서는 mocks/alerts의 진행 중 경보와 mocks/admin의 출처 상태로 답한다 ──
 
@@ -373,6 +362,71 @@ export const unlinkIncident = (incidentId) =>
       for (const a of alerts) if (a.incidentId === incidentId) a.incidentId = null
       return null
     },
+  })
+
+// 005 공식 해제 (contracts/admin-release.md 1장). 목 모드에서는 같은 사건의 진행 중 경보를 함께 해제하고, 해제 기록을 모아 둔다
+const RELEASE_REASONS = ['FOUND', 'SOURCE_CONFIRMED', 'ERROR_OR_TEST']
+const PURGE_DOMAINS = ['ALERT', 'SEARCH', 'DENSITY', 'REPORT']
+const mockReleases = new Map()
+let mockReleaseSeq = 0
+
+function mockReleaseGroup(alertId, alreadyReleased) {
+  const first = mockReleases.get(alertId)
+  if (!first) return { alreadyReleased, releaseGroupId: null, releasedAt: null, releases: [] }
+  const group = [...mockReleases.values()].filter((r) => r.releaseGroupId === first.releaseGroupId)
+  group.sort((a, b) => (a.alertId === alertId ? -1 : b.alertId === alertId ? 1 : a.releaseId - b.releaseId))
+  return {
+    alreadyReleased,
+    releaseGroupId: first.releaseGroupId,
+    releasedAt: first.releasedAt,
+    releases: structuredClone(group.map(({ releasedAt: _releasedAt, ...item }) => item)),
+  }
+}
+
+function mockRelease(alertId, reason) {
+  const target = alerts.find((a) => a.alertId === alertId)
+  if (target.status === 'RELEASED') return mockReleaseGroup(alertId, true)
+  const linked = target.incidentId == null ? [] : activeMockAlerts().filter((a) => a.incidentId === target.incidentId && a !== target)
+  const releasedAt = new Date().toISOString()
+  const releaseGroupId = mockReleaseSeq + 1
+  for (const a of [target, ...linked]) {
+    const releaseId = ++mockReleaseSeq
+    Object.assign(a, { status: 'RELEASED', releasedAt, missingPerson: null, appearance: null })
+    mockReleases.set(a.alertId, {
+      releaseId,
+      releaseGroupId,
+      releasedAt,
+      alertId: a.alertId,
+      source: a.source,
+      isTest: a.source === 'TEST',
+      reason,
+      purgeStatus: 'VERIFYING',
+      steps: PURGE_DOMAINS.map((domain) => ({ domain, status: 'DONE', deletedCount: 0, attempts: 1 })),
+      completedAt: null,
+    })
+  }
+  return mockReleaseGroup(alertId, false)
+}
+
+function mockReleaseError(alertId, reason) {
+  if (!RELEASE_REASONS.includes(reason)) {
+    return { status: 400, code: 'INVALID_INPUT', message: '입력값을 확인해 주세요.' }
+  }
+  if (!alerts.some((a) => a.alertId === alertId)) {
+    return { status: 404, code: 'ALERT_NOT_FOUND', message: '종료되었거나 없는 경보입니다.' }
+  }
+  return undefined
+}
+
+/**
+ * 공식 해제. reason은 FOUND, SOURCE_CONFIRMED, ERROR_OR_TEST. 같은 사건으로 묶인 진행 중 경보도 함께 해제된다.
+ * 이미 해제된 경보면 alreadyReleased: true와 묶음의 현재 상태를 돌려준다
+ */
+export const releaseAlert = (alertId, reason) =>
+  request('POST', `/admin/alerts/${alertId}/release`, {
+    body: { reason },
+    mock: () => mockRelease(alertId, reason),
+    mockError: mockReleaseError(alertId, reason),
   })
 
 /**

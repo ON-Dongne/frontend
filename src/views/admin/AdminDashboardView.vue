@@ -19,7 +19,7 @@ import AdminAlertMap from '@/components/admin/AdminAlertMap.vue'
 import PendingAlertReview from '@/components/admin/PendingAlertReview.vue'
 import HiddenAlertList from '@/components/admin/HiddenAlertList.vue'
 import IncidentLinkPanel from '@/components/admin/IncidentLinkPanel.vue'
-import ReleaseButtonSlot from '@/components/admin/ReleaseButtonSlot.vue'
+import ReleaseButton from '@/components/admin/ReleaseButton.vue'
 
 // 003 S-08: KPI·동기화 상태·경보 목록을 30초마다 다시 불러온다(research 7절). 제보·밀집도 실시간은 004 연결이 맡는다
 const REFRESH_MS = 30000
@@ -284,7 +284,7 @@ function onSelectAlert(alertId) {
   selectedAlertId.value = Number(alertId)
 }
 
-// 검증·연결을 바꾼 뒤 경보 목록과 KPI를 바로 다시 불러온다
+// 검증·연결·해제를 바꾼 뒤 경보 목록과 KPI를 바로 다시 불러온다
 async function onAdminChanged() {
   await Promise.all([loadAlerts(), loadDashboard()])
 }
@@ -386,7 +386,13 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="top-right">
-        <ReleaseButtonSlot v-if="selectedAlert" :alert-id="Number(selectedAlert.alertId)" />
+        <ReleaseButton
+          v-if="selectedAlert"
+          :key="selectedAlert.alertId"
+          :alert="selectedAlert"
+          :alerts="alerts"
+          @released="onAdminChanged"
+        />
         <RouterLink :to="newAlertRoute" class="new">+ 모의 경보 보내기</RouterLink>
       </div>
     </div>
@@ -468,7 +474,13 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <PendingAlertReview v-if="activeTab === 'pending'" :alerts="pendingAlerts" @changed="onAdminChanged" />
-        <HiddenAlertList v-else-if="activeTab === 'hidden'" :alerts="hiddenAlerts" @select-alert="onSelectAlert" />
+        <HiddenAlertList
+          v-else-if="activeTab === 'hidden'"
+          :alerts="hiddenAlerts"
+          :all-alerts="alerts"
+          @select-alert="onSelectAlert"
+          @released="onAdminChanged"
+        />
         <IncidentLinkPanel v-else-if="activeTab === 'incident'" :alerts="collectedAlerts" @changed="onAdminChanged" />
         <AdminReportFeed
           v-else

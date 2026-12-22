@@ -1,11 +1,15 @@
 <script setup>
 // 확인 필요 탭 (003 FR-018b). 숨긴 경보를 이유별로 "목록에서 사라짐 · 확인 필요", "기한 만료 · 확인 필요"로 보여 주고
-// 관리자가 공식 해제 여부를 판단하게 한다. 해제 버튼은 005 전까지 "준비 중"이다.
-import ReleaseButtonSlot from './ReleaseButtonSlot.vue'
+// 관리자가 공식 해제 여부를 판단하게 한다. 해제는 005 ReleaseButton이 맡는다.
+import ReleaseButton from './ReleaseButton.vue'
 import { personLabel, timeAgo } from '@/utils/format'
 
-defineProps({ alerts: { type: Array, default: () => [] } })
-const emit = defineEmits(['select-alert'])
+defineProps({
+  alerts: { type: Array, default: () => [] },
+  // 묶인 경보 수를 세는 관제 경보 목록 전부
+  allAlerts: { type: Array, default: () => [] },
+})
+const emit = defineEmits(['select-alert', 'released'])
 
 const SOURCE_NAME = { DISASTER_SMS: '긴급재난문자', SAFE182: '안전Dream', TEST: 'TEST' }
 const when = (iso) => (iso ? timeAgo(iso) : '없음')
@@ -29,7 +33,7 @@ const when = (iso) => (iso ? timeAgo(iso) : '없음')
         <template v-if="a.expiresAt"> · 표시 기한 {{ new Date(a.expiresAt).toLocaleString('ko-KR') }}</template>
       </p>
       <p class="note">새 수색 참여만 막혔고, 진행 중 수색·제보는 계속됩니다.</p>
-      <ReleaseButtonSlot :alert-id="a.alertId" />
+      <ReleaseButton :alert="a" :alerts="allAlerts" @released="emit('released', $event)" />
     </article>
   </section>
 </template>
