@@ -1,6 +1,7 @@
 <script setup>
 // 검증 대기 탭 (003 FR-010, research 4절). 미검증 출처의 첫 실데이터 변환(원문·좌표·실종자 정보·착의)을 보고
 // "변환 맞음"이면 그 출처를 검증하고 대기 경보를 모두 공개한다. "변환 틀림"이면 출처를 미검증(MAPPING_WRONG)으로 둔다.
+// 착의 추출이 끝나지 않은 경보는 변환이 덜 끝나 "변환 맞음"을 끈다(T062). 서버도 409 EXTRACTION_PENDING으로 막는다.
 import { ref } from 'vue'
 import { verifySource } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
@@ -15,6 +16,10 @@ const busyId = ref(null)
 
 const SOURCE_NAME = { DISASTER_SMS: '긴급재난문자', SAFE182: '안전Dream' }
 const EXTRACT_TEXT = { PENDING: '추출 중', FAILED: '추출 실패', SUCCESS: '없음' }
+
+function isExtracting(a) {
+  return (a.appearance?.extractStatus ?? a.extractStatus) === 'PENDING'
+}
 
 function garments(ap) {
   if (!ap || ap.extractStatus !== 'SUCCESS') return null
@@ -62,13 +67,22 @@ async function verify(alert, result) {
         <dd>{{ garments(a.appearance) ?? EXTRACT_TEXT[a.extractStatus] ?? '없음' }}</dd>
       </dl>
       <div class="actions">
-        <button type="button" class="btn primary" :disabled="busyId != null" @click="verify(a, 'CORRECT')">
+        <button
+          type="button"
+          class="btn primary"
+          :disabled="busyId != null || isExtracting(a)"
+          :aria-describedby="isExtracting(a) ? `extracting-${a.alertId}` : undefined"
+          @click="verify(a, 'CORRECT')"
+        >
           변환 맞음
         </button>
         <button type="button" class="btn" :disabled="busyId != null" @click="verify(a, 'WRONG')">
           변환 틀림
         </button>
       </div>
+      <p v-if="isExtracting(a)" :id="`extracting-${a.alertId}`" class="hint">
+        착의 추출이 끝나면 변환을 확인할 수 있습니다.
+      </p>
     </article>
   </section>
 </template>
@@ -135,6 +149,11 @@ dd {
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--mute);
 }
 .empty {
   margin: 0;
