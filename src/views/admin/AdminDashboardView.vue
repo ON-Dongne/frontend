@@ -503,7 +503,7 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .alert-select {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -530,7 +530,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
 }
 .new {
-  min-height: 36px;
+  min-height: var(--tap);
   display: inline-flex;
   align-items: center;
   padding: 0 14px;
@@ -632,7 +632,7 @@ onBeforeUnmount(() => {
 }
 .syn-controls input {
   width: 96px;
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -640,7 +640,7 @@ onBeforeUnmount(() => {
   color: var(--ink);
 }
 .syn-btn {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;

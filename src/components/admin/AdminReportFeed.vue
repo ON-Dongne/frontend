@@ -234,6 +234,7 @@ onBeforeUnmount(closePhotoModal)
 }
 .report-select {
   width: 100%;
+  min-height: var(--tap);
   padding: 0;
   border: 0;
   background: none;
@@ -281,7 +282,7 @@ onBeforeUnmount(closePhotoModal)
   gap: 6px;
 }
 .photo-btn {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -297,7 +298,7 @@ onBeforeUnmount(closePhotoModal)
   gap: 4px;
 }
 .status-btn {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -349,7 +350,7 @@ onBeforeUnmount(closePhotoModal)
   font-size: 16px;
 }
 .photo-close {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
