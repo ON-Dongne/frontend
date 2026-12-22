@@ -20,6 +20,7 @@ import PendingAlertReview from '@/components/admin/PendingAlertReview.vue'
 import HiddenAlertList from '@/components/admin/HiddenAlertList.vue'
 import IncidentLinkPanel from '@/components/admin/IncidentLinkPanel.vue'
 import ReleaseButton from '@/components/admin/ReleaseButton.vue'
+import ReleaseResult from '@/components/admin/ReleaseResult.vue'
 
 // 003 S-08: KPI·동기화 상태·경보 목록을 30초마다 다시 불러온다(research 7절). 제보·밀집도 실시간은 004 연결이 맡는다
 const REFRESH_MS = 30000
@@ -29,6 +30,8 @@ const toast = useToastStore()
 
 const alerts = ref([])
 const selectedAlertId = ref(null)
+// 005 마지막 해제 결과. 해제된 경보는 목록에서 빠지므로 결과와 다시 시도 버튼은 여기 남긴다
+const lastRelease = ref(null)
 const metrics = ref({ activeSearchers: 0, unhandledReports: 0, isMock: false })
 const dashboard = ref(null)
 const activeTab = ref('pending')
@@ -289,6 +292,11 @@ async function onAdminChanged() {
   await Promise.all([loadAlerts(), loadDashboard()])
 }
 
+async function onReleased(res) {
+  lastRelease.value = res ?? null
+  await onAdminChanged()
+}
+
 async function onInjectSynthetic() {
   if (!isSelectedTest.value || syntheticBusy.value) return
   const count = Math.min(500, Math.max(1, Number(syntheticCount.value) || 50))
@@ -391,11 +399,13 @@ onBeforeUnmount(() => {
           :key="selectedAlert.alertId"
           :alert="selectedAlert"
           :alerts="alerts"
-          @released="onAdminChanged"
+          @released="onReleased"
         />
         <RouterLink :to="newAlertRoute" class="new">+ 모의 경보 보내기</RouterLink>
       </div>
     </div>
+
+    <ReleaseResult v-if="lastRelease" :result="lastRelease" @close="lastRelease = null" />
 
     <KpiRow :dashboard="dashboard" :metrics="metrics" />
     <div class="main-grid">
@@ -479,7 +489,7 @@ onBeforeUnmount(() => {
           :alerts="hiddenAlerts"
           :all-alerts="alerts"
           @select-alert="onSelectAlert"
-          @released="onAdminChanged"
+          @released="onReleased"
         />
         <IncidentLinkPanel v-else-if="activeTab === 'incident'" :alerts="collectedAlerts" @changed="onAdminChanged" />
         <AdminReportFeed

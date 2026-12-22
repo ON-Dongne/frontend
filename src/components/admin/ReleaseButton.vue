@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { releaseAlert } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
 import ReleaseConfirmDialog from './ReleaseConfirmDialog.vue'
+import { purgeText } from './releaseLabels'
 
 const props = defineProps({
   alert: { type: Object, required: true },
@@ -14,14 +15,6 @@ const props = defineProps({
 const emit = defineEmits(['released'])
 
 const toast = useToastStore()
-
-const PURGE_LABEL = {
-  IN_PROGRESS: '파기 진행 중',
-  VERIFYING: '파기 확인 중',
-  RETRY_NEEDED: '파기 재시도 필요',
-  COMPLETED: '해제 완료',
-}
-const DOMAIN_LABEL = { ALERT: '경보', SEARCH: '수색', DENSITY: '밀집도', REPORT: '제보' }
 
 const open = ref(false)
 const busy = ref(false)
@@ -34,13 +27,6 @@ const linkedCount = computed(() => {
     (a) => a.incidentId === incidentId && Number(a.alertId) !== Number(props.alert.alertId),
   ).length
 })
-
-function purgeText(item) {
-  const label = PURGE_LABEL[item.purgeStatus] ?? item.purgeStatus
-  if (item.purgeStatus !== 'RETRY_NEEDED') return label
-  const left = (item.steps ?? []).filter((s) => s.status !== 'DONE').map((s) => DOMAIN_LABEL[s.domain] ?? s.domain)
-  return left.length ? `${label}(남은 도메인: ${left.join(', ')})` : label
-}
 
 function resultText(res) {
   const items = res?.releases ?? []
