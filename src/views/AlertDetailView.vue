@@ -236,13 +236,43 @@ const miniMapMarkers = computed(() =>
             :map="mapCtx.map"
             :kakao="mapCtx.kakao"
             :cells="densityCells"
-            :show-legend="true"
+            :show-legend="precision !== 'REGION'"
             :auto-fit="precision !== 'REGION'"
             :fit-key="alert.alertId"
           />
         </template>
-        <p class="map-fallback-note">많이 지나간 길일수록 진하게 보여요 (안 감 / 1~2명 / 3~4명 / 5명+)</p>
+        <template v-if="precision !== 'REGION'" #default>
+          <p class="map-fallback-note">
+            많이 지나간 길일수록 진하게 보여요 (안 감 / 1~2명 / 3~4명 / 5명+)
+          </p>
+        </template>
       </KakaoMap>
+      <div
+        v-if="precision === 'REGION'"
+        class="outside-legend"
+        role="note"
+        aria-label="발길 밀집도 범례"
+      >
+        <p class="legend-title">많이 지나간 길일수록 진하게 보여요</p>
+        <div class="legend-items">
+          <span class="legend-item">
+            <i class="swatch swatch-0" aria-hidden="true"></i>
+            안 감
+          </span>
+          <span class="legend-item">
+            <i class="swatch swatch-1" aria-hidden="true"></i>
+            1~2명
+          </span>
+          <span class="legend-item">
+            <i class="swatch swatch-2" aria-hidden="true"></i>
+            3~4명
+          </span>
+          <span class="legend-item">
+            <i class="swatch swatch-3" aria-hidden="true"></i>
+            5명+
+          </span>
+        </div>
+      </div>
     </section>
     <section v-else class="mini-map-sec no-coords" role="note">
       <h3>위치 정보 없음</h3>
@@ -384,6 +414,55 @@ const miniMapMarkers = computed(() =>
   font-size: 12px;
   color: var(--mute);
   text-align: center;
+}
+.outside-legend {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+}
+.legend-title {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: var(--mute);
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+.swatch-0 {
+  background: var(--card);
+}
+.swatch-1 {
+  background: var(--density-1);
+  border-color: var(--density-1);
+}
+.swatch-2 {
+  background: var(--density-2);
+  border-color: var(--density-2);
+}
+.swatch-3 {
+  background: var(--density-3);
+  border-color: var(--density-3);
 }
 .source {
   margin: 0;
