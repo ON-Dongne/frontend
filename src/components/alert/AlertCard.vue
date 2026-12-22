@@ -5,6 +5,7 @@ import { ref, computed, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppTag from '@/components/common/AppTag.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
+import SourceBadge from '@/components/alert/SourceBadge.vue'
 import { personLabel, timeAgo } from '@/utils/format'
 
 const PLACEHOLDER = '/images/person-placeholder.svg'
@@ -44,8 +45,9 @@ const outfitNote = computed(() => {
         <TestBadge v-if="alert.isTest" />
         <span class="sub when">{{ timeAgo(alert.issuedAt) }}</span>
       </div>
-      <p class="sub place">{{ alert.lastSeenAddr }}</p>
+      <p class="sub place">{{ alert.lastSeenAddr || '장소 미상' }}</p>
       <div class="tags">
+        <SourceBadge v-if="!alert.isTest" :sources="alert.sources" />
         <AppTag v-if="alert.distanceKm != null">{{ alert.distanceKm }}km</AppTag>
         <AppTag v-for="t in tags" :key="t" tone="ok">{{ t }}</AppTag>
         <span v-if="outfitNote" class="sub">{{ outfitNote }}</span>

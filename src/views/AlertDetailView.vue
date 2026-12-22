@@ -10,6 +10,7 @@ import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/f
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
+import SourceBadge from '@/components/alert/SourceBadge.vue'
 import Figure3D from '@/components/alert/Figure3D.vue'
 import AppearanceChips from '@/components/alert/AppearanceChips.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
@@ -59,6 +60,12 @@ const photo = computed(() =>
   person.value?.photoUrl && !photoFailed.value ? person.value.photoUrl : PLACEHOLDER,
 )
 const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 'FAILED')
+// 숨긴 수집 경보는 새 수색 참여를 받지 않는다. 이미 이 경보를 수색 중이면 이어하기는 그대로 둔다 (003 FR-018a)
+const searchingThis = computed(
+  () => search.isSearching && Number(search.session?.alertId) === Number(alert.value?.alertId),
+)
+const joinClosed = computed(() => alert.value?.joinable === false && !searchingThis.value)
+const fromPolice = computed(() => alert.value?.sources?.includes('SAFE182'))
 </script>
 
 <template>
@@ -84,8 +91,9 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
         <h2 class="name">
           {{ nameText(person) }} ({{ genderText(person) }}, {{ ageText(person) }})
           <TestBadge v-if="alert.isTest" />
+          <SourceBadge v-else :sources="alert.sources" />
         </h2>
-        <p class="sub">실종 장소: {{ alert.lastSeenAddr }}</p>
+        <p class="sub">실종 장소: {{ alert.lastSeenAddr || '미상' }}</p>
         <p class="sub">실종 일시: {{ missingAtText(person) }}</p>
       </div>
     </section>
@@ -99,11 +107,16 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
       <p>{{ alert.rawMessage }}</p>
     </section>
 
-    <p class="source">출처: {{ alert.sourceLabel }}</p>
+    <p class="source">
+      출처: {{ alert.sourceLabel }}
+      <span v-if="fromPolice" class="credit">자료 출처: 경찰청</span>
+    </p>
 
     <!-- 002 수색 시작, 004 제보·112 버튼이 들어갈 자리 (FR-017) -->
     <div class="actions" data-slot="search-report-112">
+      <p v-if="joinClosed" class="closed" role="status">현재 새 참여를 받지 않는 경보입니다</p>
       <SearchJoinAction
+        v-else
         :alert-id="alert.alertId"
         :initial-alert="alert"
         @alert-released="markEnded"
@@ -187,6 +200,20 @@ const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 
   margin: 0;
   color: var(--mute);
   font-size: 12px;
+  text-align: center;
+}
+.credit {
+  display: block;
+  margin-top: 2px;
+}
+.closed {
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--mute);
+  font-size: 14px;
   text-align: center;
 }
 .actions {
