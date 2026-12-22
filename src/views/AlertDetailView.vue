@@ -60,11 +60,6 @@ const photo = computed(() =>
   person.value?.photoUrl && !photoFailed.value ? person.value.photoUrl : PLACEHOLDER,
 )
 const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 'FAILED')
-// 숨긴 수집 경보는 새 수색 참여를 받지 않는다. 이미 이 경보를 수색 중이면 이어하기는 그대로 둔다 (003 FR-018a)
-const searchingThis = computed(
-  () => search.isSearching && Number(search.session?.alertId) === Number(alert.value?.alertId),
-)
-const joinClosed = computed(() => alert.value?.joinable === false && !searchingThis.value)
 const fromPolice = computed(() => alert.value?.sources?.includes('SAFE182'))
 </script>
 
@@ -114,9 +109,8 @@ const fromPolice = computed(() => alert.value?.sources?.includes('SAFE182'))
 
     <!-- 002 수색 시작, 004 제보·112 버튼이 들어갈 자리 (FR-017) -->
     <div class="actions" data-slot="search-report-112">
-      <p v-if="joinClosed" class="closed" role="status">현재 새 참여를 받지 않는 경보입니다</p>
+      <!-- 숨긴 수집 경보의 새 참여 불가 안내는 SearchJoinAction이 joinable로 처리한다 (003 FR-018a) -->
       <SearchJoinAction
-        v-else
         :alert-id="alert.alertId"
         :initial-alert="alert"
         @alert-released="markEnded"
@@ -205,16 +199,6 @@ const fromPolice = computed(() => alert.value?.sources?.includes('SAFE182'))
 .credit {
   display: block;
   margin-top: 2px;
-}
-.closed {
-  width: 100%;
-  margin: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  color: var(--mute);
-  font-size: 14px;
-  text-align: center;
 }
 .actions {
   display: flex;
