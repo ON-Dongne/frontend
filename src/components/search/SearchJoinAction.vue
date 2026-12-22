@@ -15,6 +15,7 @@ import LocationPermissionSheet from '@/components/search/LocationPermissionSheet
 const props = defineProps({
   alertId: { type: [Number, String], required: true },
   initialAlert: { type: Object, default: null },
+  label: { type: String, default: '수색 참여하기' },
 })
 const emit = defineEmits(['alert-released'])
 
@@ -65,7 +66,7 @@ async function handleJoin() {
       alertId: numericAlertId.value,
       to: route.fullPath,
     })
-    user.openLoginSheet('수색에 참여하려면 로그인이 필요합니다.')
+    user.openLoginSheet('수색하려면 로그인해 주세요')
     return
   }
 
@@ -127,6 +128,13 @@ async function retryLocation() {
   await handleJoin()
 }
 
+// 위치를 켜지 않아도 공개 지도는 볼 수 있다
+async function viewMapOnly() {
+  permSheetOpen.value = false
+  if (route.name === 'status') return
+  await router.push({ name: 'status', query: { alertId: String(numericAlertId.value) } })
+}
+
 function consumePendingStartIfReady() {
   if (!user.isAuthenticated) return
   if (Number(user.pendingStartAlertId) !== numericAlertId.value) return
@@ -168,13 +176,18 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
       현재 새 참여를 받지 않는 경보입니다.
     </p>
 
-    <AppButton
-      variant="on"
-      :disabled="busy || (!isSearchingThis && isJoinBlocked)"
-      @click="handleJoin"
-    >
-      {{ isSearchingThis ? '수색 이어하기' : busy ? '위치 확인 중…' : '수색 참여하기' }}
-    </AppButton>
+    <!-- side: 참여 버튼 왼쪽에 나란히 두는 버튼 자리 (상세의 112 신고) -->
+    <div class="join-row">
+      <slot name="side" />
+      <AppButton
+        variant="on"
+        class="join-btn"
+        :disabled="busy || (!isSearchingThis && isJoinBlocked)"
+        @click="handleJoin"
+      >
+        {{ isSearchingThis ? '수색 이어하기' : busy ? '위치 확인 중…' : label }}
+      </AppButton>
+    </div>
 
     <LocationPermissionSheet
       :open="permSheetOpen"
@@ -182,6 +195,7 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
       :message="permMessage"
       @close="permSheetOpen = false"
       @retry="retryLocation"
+      @view-map="viewMapOnly"
     />
   </div>
 </template>
@@ -189,6 +203,15 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
 <style scoped>
 .join-wrap {
   width: 100%;
+}
+.join-row {
+  display: flex;
+  gap: 8px;
+}
+.join-btn {
+  flex: 1;
+  min-height: 52px;
+  margin-top: 0;
 }
 .conflict-box {
   margin-bottom: 8px;

@@ -1,7 +1,8 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { requestPermissionAndLocate } from '@/composables/useGeolocation'
 import { addressOf } from '@/utils/kakaoMap'
+import { clockTime, spokenDescription } from '@/utils/format'
 import ModalSheet from '@/components/common/ModalSheet.vue'
 import AppButton from '@/components/common/AppButton.vue'
 
@@ -9,9 +10,13 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   isTest: { type: Boolean, default: false },
   sourceLabel: { type: String, default: '' },
+  alert: { type: Object, default: null },
+  seenAt: { type: [Date, String], default: null }, // 없으면 창을 연 시각
 })
 const emit = defineEmits(['close'])
 
+const openedAt = ref(new Date())
+const description = computed(() => spokenDescription(props.alert))
 const addrLoading = ref(false)
 const resolvedAddr = ref('')
 const copied = ref(false)
@@ -52,6 +57,7 @@ watch(
   () => props.open,
   (isOpen) => {
     if (isOpen) {
+      openedAt.value = new Date()
       resolveCurrentAddress()
     } else {
       lookupSeq += 1
@@ -102,47 +108,60 @@ function onTestCallClick() {
   <ModalSheet :open="open" label="112 신고 안전 안내" @close="emit('close')">
     <div class="safety-sheet">
       <div class="sheet-head">
-        <h2 class="sheet-title">112 신고 전 안전 안내</h2>
+        <h2 class="sheet-title">112에 전화하기 전에</h2>
         <button type="button" class="close-btn" aria-label="닫기" @click="emit('close')">
           닫기
         </button>
       </div>
 
+      <!-- 문장은 004 FR-018이 정한 그대로 쓴다 -->
       <p class="safety-warn" role="alert">
         직접 데려가거나 다가가지 마세요. 안전한 거리에서 현재 위치를 경찰에 알려 주세요
       </p>
 
-      <div class="addr-box">
-        <span class="addr-label">현재 위치 주소</span>
-        <p class="addr-text">
-          <template v-if="addrLoading">현재 위치를 확인하는 중…</template>
-          <template v-else-if="resolvedAddr">{{ resolvedAddr }}</template>
-          <template v-else>위치 주소를 확인하지 못했어요</template>
-        </p>
-        <AppButton
-          v-if="resolvedAddr && !addrLoading"
-          variant="ghost"
-          class="copy-btn"
-          @click="copyAddress"
-        >
-          {{ copied ? '주소를 복사했어요' : '주소 복사' }}
-        </AppButton>
+      <section class="say">
+        <h3>경찰에 이렇게 말하세요</h3>
+        <dl>
+          <dt>지금 위치</dt>
+          <dd class="addr">
+            <span>
+              <template v-if="addrLoading">현재 위치를 확인하는 중…</template>
+              <template v-else-if="resolvedAddr">{{ resolvedAddr }}</template>
+              <template v-else>위치 주소를 확인하지 못했어요</template>
+            </span>
+            <button
+              v-if="resolvedAddr && !addrLoading"
+              type="button"
+              class="copy-btn"
+              aria-label="주소 복사"
+              @click="copyAddress"
+            >
+              {{ copied ? '복사했어요' : '복사' }}
+            </button>
+          </dd>
+          <template v-if="description">
+            <dt>찾는 분</dt>
+            <dd>{{ description }}</dd>
+          </template>
+          <dt>본 시각</dt>
+          <dd>{{ clockTime(seenAt ?? openedAt) }}</dd>
+        </dl>
         <p v-if="copyError" class="copy-err" role="status">{{ copyError }}</p>
-      </div>
+      </section>
 
       <template v-if="isTest">
-        <AppButton variant="danger" @click="onTestCallClick">
-          112 신고 연결 (시연용 차단)
+        <AppButton variant="danger" class="call" @click="onTestCallClick">
+          112에 전화하기 (시연용 차단)
         </AppButton>
         <p v-if="testBlockedNotice" class="test-notice" role="status">
           {{ testBlockedNotice }}
         </p>
       </template>
-      <AppButton v-else variant="danger" href="tel:112">112 전화 연결</AppButton>
+      <AppButton v-else variant="danger" class="call" href="tel:112">112에 전화하기</AppButton>
 
       <div class="footer-info">
-        <p v-if="sourceLabel" class="source-text">{{ sourceLabel }}</p>
-        <p class="center-text">실종아동 등 신고 및 상담: 경찰청 실종아동찾기센터 182</p>
+        <p>경찰청 실종아동찾기센터는 182번이에요</p>
+        <p v-if="sourceLabel">{{ sourceLabel }}</p>
       </div>
     </div>
   </ModalSheet>
@@ -164,77 +183,88 @@ function onTestCallClick() {
   font-size: 18px;
 }
 .close-btn {
+  flex: none;
   min-width: var(--tap);
   min-height: var(--tap);
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mute);
+  font-size: 14px;
   cursor: pointer;
 }
 .safety-warn {
   margin: 0;
-  padding: 12px;
-  border-radius: var(--radius);
-  background: var(--alert-red-bg);
-  color: var(--alert-red);
-  font-size: 14px;
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.45;
 }
-.addr-box {
-  padding: 12px;
+.say {
+  padding: 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg);
 }
-.addr-label {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 12px;
-  color: var(--mute);
+.say h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
 }
-.addr-text {
+.say dl {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 10px 8px;
   margin: 0;
   font-size: 15px;
-  font-weight: 600;
-  line-height: 1.45;
+}
+.say dt {
+  color: var(--mute);
+}
+.say dd {
+  margin: 0;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
+.addr {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
 .copy-btn {
+  flex: none;
+  min-width: 56px;
   min-height: var(--tap);
+  margin: -8px 0;
+  padding: 0 12px;
   border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
 }
 .copy-err {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font-size: 12px;
   color: var(--danger);
+}
+.call {
+  margin-top: 0;
 }
 .test-notice {
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--radius);
   background: var(--gobg);
-  color: var(--go);
+  color: var(--go-ink);
   font-size: 13px;
   font-weight: 600;
 }
 .footer-info {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--mute);
-  line-height: 1.5;
+  text-align: center;
 }
-.source-text,
-.center-text {
+.footer-info p {
   margin: 0;
-}
-.source-text {
-  margin-bottom: 2px;
-  font-weight: 600;
 }
 </style>

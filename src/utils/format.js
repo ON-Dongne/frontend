@@ -25,6 +25,22 @@ export function missingAtText(p) {
   }).format(new Date(p.missingAt))
 }
 
+// 경보에서 읽은 옷차림. 상세 응답(appearance)과 목록 응답(appearanceTags)을 모두 받는다
+export function outfitTexts(alert) {
+  const a = alert?.appearance
+  const items = [a?.top?.text, a?.bottom?.text, a?.shoes?.text].filter(Boolean)
+  return items.length ? items : (alert?.appearanceTags ?? [])
+}
+
+// 112에 말로 전할 인상착의. 78세 남성, 검정 반소매, 남색 반바지
+export function spokenDescription(alert) {
+  const p = alert?.missingPerson
+  const who = [p?.age != null && `${p.age}세`, { M: '남성', F: '여성' }[p?.gender]]
+    .filter(Boolean)
+    .join(' ')
+  return [who, ...outfitTexts(alert)].filter(Boolean).join(', ')
+}
+
 export function timeAgo(iso) {
   const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
   if (min < 1) return '방금'
@@ -33,6 +49,27 @@ export function timeAgo(iso) {
   if (hour < 24) return `${hour}시간 전`
   const day = Math.floor(hour / 24)
   return day === 1 ? '어제' : `${day}일 전`
+}
+
+// 경보까지의 거리. 서버는 소수 첫째 자리 km로 준다
+export function distanceText(km) {
+  if (km < 0.1) return '100m 이내'
+  return km < 1 ? `${Math.round(km * 1000)}m` : `${km}km`
+}
+
+// 수색 거리. 162m, 1.24km
+export function metersText(meters = 0) {
+  const m = Math.max(0, Number(meters))
+  return m >= 1000 ? `${(m / 1000).toFixed(2)}km` : `${m}m`
+}
+
+// 수색 시간. 45초, 3분 14초, 1시간 5분
+export function durationText(seconds = 0) {
+  const sec = Math.max(0, Number(seconds))
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  if (h > 0) return `${h}시간 ${m}분`
+  return m > 0 ? `${m}분 ${sec % 60}초` : `${sec}초`
 }
 
 // 오후 3:42

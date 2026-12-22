@@ -56,18 +56,27 @@ async function handleDemoLogin(role) {
 <template>
   <ModalSheet :open="user.loginSheetOpen" label="참여 로그인 안내" @close="close">
     <div class="head">
-      <h2 class="title">참여하려면 로그인이 필요해요</h2>
+      <h2 class="title">{{ user.loginReason || '로그인해 주세요' }}</h2>
       <button type="button" class="close-btn" aria-label="닫기" @click="close">닫기</button>
     </div>
-    <p v-if="user.loginReason" class="reason">{{ user.loginReason }}</p>
 
     <ul class="promises">
-      <li>위치 정보는 <strong>수색 진행 중에만</strong> 연속으로 수집합니다.</li>
-      <li>수색이 끝나면 <strong>구간별 참여 인원 수로만</strong> 합산합니다.</li>
-      <li>경보가 해제되면 <strong>원래 이동 기록을 즉시 파기</strong>합니다.</li>
+      <li>수색하는 동안에만 위치를 기록해요</li>
+      <li>다른 사람에게는 지나간 인원수만 보여요</li>
+      <li>경보가 해제되면 이동 기록을 지워요</li>
     </ul>
 
     <p v-if="errorText" class="err" role="alert">{{ errorText }}</p>
+
+    <!-- 시험용 로그인은 서버 설정으로 켠 환경에서만 보인다 -->
+    <div v-if="user.authConfig.demoLoginEnabled" class="demo-actions">
+      <AppButton variant="on" :disabled="submitting" @click="handleDemoLogin('USER')">
+        시민 1로 시작하기
+      </AppButton>
+      <AppButton variant="on" :disabled="submitting" @click="handleDemoLogin('ADMIN')">
+        관리자로 시작하기
+      </AppButton>
+    </div>
 
     <AppButton
       variant="kakao"
@@ -76,21 +85,11 @@ async function handleDemoLogin(role) {
     >
       카카오로 로그인하기
     </AppButton>
-    <p v-if="!user.authConfig.kakaoEnabled" class="hint">
+    <p v-if="user.authConfigLoaded && !user.authConfig.kakaoEnabled" class="hint">
       카카오 로그인 키가 아직 연결되지 않았습니다.
     </p>
 
-    <div v-if="user.authConfig.demoLoginEnabled" class="demo-box">
-      <span class="demo-label">시연 및 시험용 로그인</span>
-      <div class="demo-actions">
-        <button type="button" class="demo-btn" :disabled="submitting" @click="handleDemoLogin('USER')">
-          시민
-        </button>
-        <button type="button" class="demo-btn" :disabled="submitting" @click="handleDemoLogin('ADMIN')">
-          관리자
-        </button>
-      </div>
-    </div>
+    <AppButton variant="ghost" :disabled="submitting" @click="close">나중에 할게요</AppButton>
   </ModalSheet>
 </template>
 
@@ -107,28 +106,25 @@ async function handleDemoLogin(role) {
   font-weight: 700;
 }
 .close-btn {
+  flex: none;
   min-width: var(--tap);
   min-height: var(--tap);
-  padding: 0 10px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--mute);
   font-size: 14px;
   cursor: pointer;
 }
-.reason {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--brand);
-  font-weight: 600;
-}
 .promises {
-  margin: 14px 0;
-  padding: 12px 14px 12px 28px;
-  border-radius: var(--radius);
-  background: var(--bg);
-  font-size: 13px;
-  line-height: 1.6;
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 14px;
+  padding-left: 18px;
+  font-size: 15px;
+}
+.promises li::marker {
+  color: var(--accent);
 }
 .err {
   margin: 0 0 8px;
@@ -141,38 +137,12 @@ async function handleDemoLogin(role) {
   font-size: 12px;
   color: var(--mute);
 }
-.demo-box {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.demo-label {
-  font-size: 12px;
-  color: var(--mute);
-}
 .demo-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.demo-btn {
-  min-width: 64px;
-  min-height: var(--tap);
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.demo-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
+.demo-actions .btn {
+  font-size: 15px;
 }
 </style>

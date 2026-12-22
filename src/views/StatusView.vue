@@ -7,14 +7,15 @@ import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useRealtime } from '@/composables/useRealtime'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
-import { personLabel, timeAgo } from '@/utils/format'
+import { personLabel, durationText, metersText } from '@/utils/format'
 import { decodeGeohashBounds } from '@/utils/geohash'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
+import DensityLegend from '@/components/search/DensityLegend.vue'
+import PersonPhoto from '@/components/alert/PersonPhoto.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
-import AppTag from '@/components/common/AppTag.vue'
+import ModalSheet from '@/components/common/ModalSheet.vue'
 import AppButton from '@/components/common/AppButton.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 
 const route = useRoute()
@@ -25,6 +26,8 @@ const { withoutEnded, markEnded } = useAlertFreshness()
 const alerts = ref([])
 const selectedId = ref(null)
 const densityCells = ref([])
+const densityReady = ref(false) // 조회에 성공했을 때만 발길이 없다고 말한다
+const pickerOpen = ref(false)
 const loading = ref(true)
 const loadError = ref(false)
 const mapCtx = shallowRef({ map: null, kakao: null })
@@ -63,20 +66,29 @@ const mapCenter = computed(() => {
 
 const mapMarkers = computed(() =>
   selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null
-    ? [{ lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng, type: 'alert' }]
+    ? [{ lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng, type: 'alert', caption: '마지막 목격' }]
     : [],
 )
 
-function formatDuration(seconds = 0) {
-  const sec = Math.max(0, Number(seconds))
-  const m = Math.floor(sec / 60)
-  const s = sec % 60
-  return m > 0 ? `${m}분 ${s}초` : `${s}초`
-}
+// 범례와 버튼까지 한눈에 보이게 남는 높이만큼 지도를 키운다
+const mapHeight = computed(() =>
+  Math.min(376, Math.max(240, window.innerHeight - (search.lastFinishedSummary ? 520 : 440))),
+)
 
-function formatDistance(meters = 0) {
-  const m = Math.max(0, Number(meters))
-  return m >= 1000 ? `${(m / 1000).toFixed(2)}km` : `${m}m`
+const noFootprint = computed(
+  () => densityReady.value && !densityCells.value.some((c) => c?.participantCount > 0),
+)
+const roadNote = computed(() =>
+  noFootprint.value
+    ? '아직 기록된 발길이 없어요. 먼저 걸어 볼까요?'
+    : '색이 없는 길엔 아직 기록된 발길이 없어요',
+)
+
+function choose(alertId) {
+  // 방금 마친 수색 안내는 그 경보를 볼 때만 맞는 말이다
+  if (alertId !== selectedAlert.value?.alertId) search.lastFinishedSummary = null
+  selectedId.value = alertId
+  pickerOpen.value = false
 }
 
 function syncSelectedId() {
@@ -108,6 +120,7 @@ async function fetchDensity(alertId) {
       return
     }
     densityCells.value = Array.isArray(res.cells) ? res.cells : []
+    densityReady.value = true
   } catch (err) {
     if (seq !== densityReqSeq) return
     if (err?.status === 404 || err?.code === 'ALERT_NOT_FOUND') {
@@ -134,6 +147,7 @@ const realtime = useRealtime({
     if (!msg) return
     if (msg.type === 'DENSITY_UPDATED' && Number(msg.alertId) === Number(selectedAlert.value?.alertId)) {
       densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
+      densityReady.value = true
     }
     if (msg.type === 'ALERT_RELEASED') {
       handleReleased(msg.alertId)
@@ -183,6 +197,7 @@ watch(
   (nextId) => {
     realtime.stop()
     densityCells.value = []
+    densityReady.value = false
     if (nextId != null) {
       fetchDensity(nextId)
       realtime.start()
@@ -210,25 +225,27 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <PageHeader title="수색 현황">
-    <template #right>
-      <span class="sub">공개 합산 지도</span>
-    </template>
-  </PageHeader>
-
-  <section v-if="search.lastFinishedSummary" class="done-banner" role="status">
-    <b>수색이 저장되었습니다</b>
-    <p class="done-meta">
-      이동 거리 {{ formatDistance(search.lastFinishedSummary.distanceM) }}, 참여 시간
-      {{ formatDuration(search.lastFinishedSummary.durationSeconds) }}
+  <section v-if="search.lastFinishedSummary" class="done" role="status">
+    <b>
+      {{
+        search.lastFinishedSummary.distanceM > 0
+          ? '고마워요. 지나온 길이 지도에 더해졌어요'
+          : '고마워요. 수색 기록을 저장했어요'
+      }}
+    </b>
+    <p>
+      {{ metersText(search.lastFinishedSummary.distanceM) }} ·
+      {{ durationText(search.lastFinishedSummary.durationSeconds) }} · 위치 기록은 꺼졌어요
     </p>
+    <p>경보가 해제되면 이 기록도 지워요</p>
   </section>
 
-  <StatePanel v-if="loading" variant="loading" title="불러오는 중…" />
+  <StatePanel v-if="loading" variant="loading" heading-tag="h1" title="불러오는 중…" />
 
   <StatePanel
     v-else-if="loadError"
     variant="error"
+    heading-tag="h1"
     title="수색 현황을 불러오지 못했어요"
     description="잠시 후 다시 시도해 주세요."
   >
@@ -238,32 +255,29 @@ onBeforeUnmount(() => {
   <StatePanel
     v-else-if="!alerts.length"
     variant="empty"
+    heading-tag="h1"
     title="현재 진행 중인 경보가 없습니다"
     description="진행 중인 실종경보가 뜨면 이곳에서 합산 수색 현황을 볼 수 있어요."
   />
 
   <template v-else>
-    <div v-if="alerts.length > 1" class="chips" role="tablist" aria-label="진행 중 경보 선택">
-      <button
-        v-for="a in alerts"
-        :key="a.alertId"
-        type="button"
-        class="chip"
-        :class="{ active: selectedAlert?.alertId === a.alertId }"
-        @click="selectedId = a.alertId"
-      >
-        {{ personLabel(a.missingPerson) }}
-      </button>
-    </div>
-
     <template v-if="selectedAlert">
+      <div class="target">
+        <PersonPhoto class="photo" :url="selectedAlert.missingPerson?.photoUrl" />
+        <div>
+          <h1>{{ personLabel(selectedAlert.missingPerson) }}</h1>
+          <p class="sub">{{ selectedAddrLabel }}</p>
+        </div>
+        <button v-if="alerts.length > 1" type="button" class="change" @click="pickerOpen = true">
+          바꾸기
+        </button>
+      </div>
+
       <KakaoMap
-        class="mt"
         :center="mapCenter"
         :level="3"
-        :height="260"
+        :height="mapHeight"
         :markers="mapMarkers"
-        :label="selectedAddrLabel"
         @ready="onMapReady"
       >
         <template #layers>
@@ -271,80 +285,168 @@ onBeforeUnmount(() => {
             :map="mapCtx.map"
             :kakao="mapCtx.kakao"
             :cells="densityCells"
-            :show-legend="true"
+            :show-legend="false"
             :auto-fit="true"
             :fit-key="selectedAlert.alertId"
           />
         </template>
-        <p class="map-fallback-note">
-          많이 지나간 길일수록 진하게 보여요 (안 감 / 1~2명 / 3~4명 / 5명+)
-        </p>
       </KakaoMap>
 
-      <div class="card">
-        <div class="flex-between">
-          <b>{{ personLabel(selectedAlert.missingPerson) }}</b>
-          <AppTag>{{ timeAgo(selectedAlert.issuedAt) }} 발령</AppTag>
-        </div>
-        <p class="sub mt">
-          {{ selectedAddrLabel }} 주변의 합산 발길 밀집도를 표시합니다. 개인 위치나 이동 경로는 공개되지 않습니다.
-        </p>
-      </div>
+      <DensityLegend class="legend" />
+      <b class="road-note">{{ roadNote }}</b>
+      <p class="sub">ON동네 이웃 기록 기준이에요. 개인 위치나 이동 경로는 보이지 않아요.</p>
 
       <SearchJoinAction
+        class="mt"
         :alert-id="selectedAlert.alertId"
         :initial-alert="selectedAlert"
+        :label="search.lastFinishedSummary ? '다시 수색' : undefined"
         @alert-released="onSearchFoundReleased"
       />
+
+      <ModalSheet :open="pickerOpen" label="경보 바꾸기" @close="pickerOpen = false">
+        <div class="picker-head">
+          <h2>어느 경보를 볼까요?</h2>
+          <button type="button" @click="pickerOpen = false">닫기</button>
+        </div>
+        <ul class="picker">
+          <li v-for="a in alerts" :key="a.alertId">
+            <button
+              type="button"
+              :aria-current="selectedAlert.alertId === a.alertId || undefined"
+              @click="choose(a.alertId)"
+            >
+              <PersonPhoto class="photo" :url="a.missingPerson?.photoUrl" />
+              <span>
+                <b>{{ personLabel(a.missingPerson) }}</b>
+                <small>{{ a.lastSeenAddr || '목격 위치 미상' }}</small>
+              </span>
+              <em v-if="selectedAlert.alertId === a.alertId">보는 중</em>
+              <i v-else aria-hidden="true">›</i>
+            </button>
+          </li>
+        </ul>
+      </ModalSheet>
     </template>
   </template>
 </template>
 
 <style scoped>
-.done-banner {
+.done {
   margin-bottom: 12px;
-  padding: 12px 14px;
+  padding: 14px;
   border-radius: var(--radius);
   background: var(--okbg);
-  color: var(--ok);
-}
-.done-banner b {
-  display: block;
-  margin-bottom: 2px;
   font-size: 14px;
 }
-.done-meta {
-  margin: 0;
-  font-size: 13px;
-  color: var(--ok);
+.done b {
+  font-size: 15px;
 }
-.chips {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+.done p {
+  margin: 2px 0 0;
 }
-.chip {
+.change {
+  flex: none;
+  min-width: 64px;
   min-height: var(--tap);
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 13px;
-  white-space: nowrap;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
 }
-.chip.active {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: var(--on-fg);
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.picker-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.picker-head button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mute);
+  font-size: 14px;
+  cursor: pointer;
+}
+.picker {
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.picker button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.change:focus-visible,
+.picker-head button:focus-visible,
+.picker button:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: -2px;
+}
+.picker span {
+  flex: 1;
+}
+.picker b,
+.picker small {
+  display: block;
+}
+.picker small {
+  color: var(--mute);
+  font-size: 13px;
+}
+.picker em {
+  flex: none;
+  color: var(--brand);
+  font-size: 13px;
+  font-style: normal;
   font-weight: 700;
 }
-.map-fallback-note {
-  margin: 0;
-  font-size: 12px;
+.picker i {
   color: var(--mute);
-  text-align: center;
+  font-size: 22px;
+  font-style: normal;
+}
+.target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 12px;
+  overflow-wrap: anywhere;
+}
+.target h1 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.35;
+}
+.photo {
+  width: 44px;
+  height: 44px;
+}
+.legend {
+  margin-top: 10px;
+}
+.road-note {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
 }
 </style>
