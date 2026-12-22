@@ -12,6 +12,7 @@ import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
+import SourceBadge from '@/components/alert/SourceBadge.vue'
 import Figure3D from '@/components/alert/Figure3D.vue'
 import AppearanceChips from '@/components/alert/AppearanceChips.vue'
 import AlertReport112Actions from '@/components/alert/AlertReport112Actions.vue'
@@ -146,6 +147,7 @@ const photo = computed(() =>
   person.value?.photoUrl && !photoFailed.value ? person.value.photoUrl : PLACEHOLDER,
 )
 const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 'FAILED')
+const fromPolice = computed(() => alert.value?.sources?.includes('SAFE182'))
 const miniMapMarkers = computed(() =>
   alert.value?.lastSeenLat != null && alert.value?.lastSeenLng != null
     ? [{ lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng, type: 'alert' }]
@@ -176,8 +178,9 @@ const miniMapMarkers = computed(() =>
         <h2 class="name">
           {{ nameText(person) }} ({{ genderText(person) }}, {{ ageText(person) }})
           <TestBadge v-if="alert.isTest" />
+          <SourceBadge v-else :sources="alert.sources" />
         </h2>
-        <p class="sub">실종 장소: {{ alert.lastSeenAddr }}</p>
+        <p class="sub">실종 장소: {{ alert.lastSeenAddr || '미상' }}</p>
         <p class="sub">실종 일시: {{ missingAtText(person) }}</p>
       </div>
     </section>
@@ -218,10 +221,14 @@ const miniMapMarkers = computed(() =>
       </KakaoMap>
     </section>
 
-    <p class="source">출처: {{ alert.sourceLabel }}</p>
+    <p class="source">
+      출처: {{ alert.sourceLabel }}
+      <span v-if="fromPolice" class="credit">자료 출처: 경찰청</span>
+    </p>
 
     <!-- 002 수색 시작, 004 제보와 112 버튼 (FR-017) -->
     <div class="actions" data-slot="search-report-112">
+      <!-- 숨긴 수집 경보의 새 참여 불가 안내는 SearchJoinAction이 joinable로 처리한다 (003 FR-018a) -->
       <SearchJoinAction
         :alert-id="alert.alertId"
         :initial-alert="alert"
@@ -337,6 +344,10 @@ const miniMapMarkers = computed(() =>
   color: var(--mute);
   font-size: 12px;
   text-align: center;
+}
+.credit {
+  display: block;
+  margin-top: 2px;
 }
 .actions {
   display: grid;
