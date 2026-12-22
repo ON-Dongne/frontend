@@ -1,0 +1,40 @@
+name: Frontend CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-build:
+    name: Lint (oxlint + eslint + lint:design) & PWA Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run oxlint
+        run: npx oxlint .
+
+      - name: Run eslint
+        run: npx eslint .
+
+      - name: Run design token & UI rule linter
+        run: npm run lint:design
+
+      - name: Build production PWA bundle (VITE_USE_MOCK=false)
+        env:
+          VITE_USE_MOCK: 'false'
+        run: npm run build

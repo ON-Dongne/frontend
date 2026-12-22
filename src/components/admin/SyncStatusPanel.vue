@@ -14,6 +14,7 @@ const RESULT_TEXT = {
   HTTP_ERROR: 'HTTP 오류',
   TIMEOUT: '시간 초과',
   PARSE_ERROR: '해석 실패',
+  RATE_LIMITED: '호출 한도 초과',
   SKIPPED_NO_KEY: '키 없음',
 }
 const REASON_TEXT = {

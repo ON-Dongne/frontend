@@ -1,5 +1,5 @@
 <script setup>
-import { ref, shallowRef, markRaw, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, markRaw, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   getAdminAlertReports,
@@ -383,7 +383,32 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   stopRealtime()
   clearInterval(refreshTimer)
+  tabsObserver?.disconnect()
 })
+
+// 360px에서는 탭 다섯 개가 한 줄에 다 들어가지 않는다. 오른쪽에 탭이 더 있으면 끝을 흐리게 해 알리고(FR-023),
+// 고른 탭은 옆으로 밀어 보이게 한다
+const tabsEl = ref(null)
+const tabsMore = ref(false)
+let tabsObserver = null
+
+function updateTabsMore() {
+  const el = tabsEl.value
+  tabsMore.value = !!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+}
+
+onMounted(() => {
+  tabsObserver = new ResizeObserver(updateTabsMore)
+  tabsObserver.observe(tabsEl.value)
+  updateTabsMore()
+})
+
+watch(activeTab, async () => {
+  await nextTick()
+  tabsEl.value?.querySelector('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+})
+
+watch(TABS, () => nextTick(updateTabsMore))
 </script>
 
 <template>
@@ -496,7 +521,14 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="feed-col">
-        <div class="tabs" role="tablist" aria-label="관제 탭">
+        <div
+          ref="tabsEl"
+          class="tabs"
+          :class="{ more: tabsMore }"
+          role="tablist"
+          aria-label="관제 탭"
+          @scroll.passive="updateTabsMore"
+        >
           <button
             v-for="t in TABS"
             :key="t.key"
@@ -557,7 +589,7 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .alert-select {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -584,7 +616,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
 }
 .new {
-  min-height: 36px;
+  min-height: var(--tap);
   display: inline-flex;
   align-items: center;
   padding: 0 14px;
@@ -611,13 +643,17 @@ onBeforeUnmount(() => {
   gap: 10px;
   align-content: start;
 }
-/* 좁은 화면(360px)에서 탭 4개가 두 줄로 갈라지지 않게 한 줄로 두고 옆으로 밀어 본다 */
+/* 좁은 화면(360px)에서 탭이 두 줄로 갈라지지 않게 한 줄로 두고 옆으로 밀어 본다 */
 .tabs {
   display: flex;
   gap: 4px;
   overflow-x: auto;
   scrollbar-width: none;
   border-bottom: 1px solid var(--line);
+}
+/* 오른쪽에 가려진 탭이 있을 때만 끝을 흐리게 한다. 마스크는 불투명도만 쓰므로 글자색을 그대로 쓴다 */
+.tabs.more {
+  mask-image: linear-gradient(to right, currentColor calc(100% - 40px), transparent);
 }
 .tab {
   flex: none;
@@ -686,7 +722,7 @@ onBeforeUnmount(() => {
 }
 .syn-controls input {
   width: 96px;
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -694,7 +730,7 @@ onBeforeUnmount(() => {
   color: var(--ink);
 }
 .syn-btn {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;

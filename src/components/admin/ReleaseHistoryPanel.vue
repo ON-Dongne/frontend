@@ -69,6 +69,14 @@ const stepsText = (item) =>
     .map((s) => `${DOMAIN_LABEL[s.domain] ?? s.domain} ${s.deletedCount}건(시도 ${s.attempts}회)`)
     .join(' · ')
 
+// 실패했다가 재시도로 끝난 도메인(US4/AC2). 서버는 성공한 뒤에도 마지막 실패 이름(lastError)을 남긴다
+const recoveredText = (item) => {
+  const names = (item.steps ?? [])
+    .filter((s) => s.status === 'DONE' && s.lastError)
+    .map((s) => DOMAIN_LABEL[s.domain] ?? s.domain)
+  return names.length ? `실패 뒤 재시도로 파기: ${names.join(', ')}` : ''
+}
+
 // 마지막 시도 시각과, 끝났으면 완료 시각
 function timeText(item) {
   const last = (item.steps ?? [])
@@ -120,6 +128,9 @@ onMounted(() => load(true))
         </div>
         <div v-if="item.steps?.length" class="row">
           <span class="meta">{{ stepsText(item) }}</span>
+        </div>
+        <div v-if="recoveredText(item)" class="row">
+          <span class="meta">{{ recoveredText(item) }}</span>
         </div>
         <div v-if="timeText(item)" class="row">
           <span class="meta">{{ timeText(item) }}</span>

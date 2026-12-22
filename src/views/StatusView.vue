@@ -260,7 +260,7 @@ onBeforeUnmount(() => {
       <KakaoMap
         class="mt"
         :center="mapCenter"
-        :level="5"
+        :level="3"
         :height="260"
         :markers="mapMarkers"
         :label="selectedAddrLabel"
@@ -272,6 +272,8 @@ onBeforeUnmount(() => {
             :kakao="mapCtx.kakao"
             :cells="densityCells"
             :show-legend="true"
+            :auto-fit="true"
+            :fit-key="selectedAlert.alertId"
           />
         </template>
         <p class="map-fallback-note">
