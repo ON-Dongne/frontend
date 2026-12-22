@@ -111,7 +111,8 @@ onMounted(() => load(true))
         <div class="row">
           <strong>경보 #{{ item.alertId }}</strong>
           <span v-if="item.isTest" class="test">TEST</span>
-          <span class="meta">{{ item.source }} · {{ releasedText(item.releasedAt) }}</span>
+          <!-- TEST 경보는 배지로 이미 보이므로 출처 글자를 겹쳐 쓰지 않는다 -->
+          <span class="meta">{{ item.source === 'TEST' ? '' : `${item.source} · ` }}{{ releasedText(item.releasedAt) }}</span>
         </div>
         <div class="row">
           <span class="meta">근거 {{ REASON_LABEL[item.reason] ?? item.reason }}</span>
