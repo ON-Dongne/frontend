@@ -1,5 +1,7 @@
-// 001 contracts/alerts.md 목록·상세 모양. 인물은 모두 가상이다.
-// 서버처럼 해제(RELEASED) 경보는 목록에서 빼고 상세는 null(404)을 준다. 격자 필드와 searcherCount는 없다.
+// 001 contracts/alerts.md 목록·상세 모양에 003 contracts/alerts-delta.md 필드(sources, coordPrecision, joinable)를 더했다.
+// 인물은 모두 가상이다. 서버처럼 해제(RELEASED) 경보는 목록에서 빼고 상세는 null(404)을 준다.
+// visibility는 서버 내부 값이라 응답에 넣지 않는다. 없으면 PUBLIC으로 본다(모의 발령은 늘 PUBLIC).
+// 목록은 PUBLIC만, 상세는 PENDING_REVIEW를 뺀 경보만 준다. 격자 필드와 searcherCount는 없다.
 import { minutesAgo } from './time'
 
 // 상세 모양에 status만 더한 원본. 목록 항목은 여기서 만든다.
@@ -66,6 +68,57 @@ export const alerts = [
     },
   },
   {
+    // 003 수집 경보 예시: 안전Dream, 장소를 못 찾아 발송 지역 좌표(REGION)를 썼다
+    alertId: 4,
+    source: 'SAFE182',
+    isTest: false,
+    sourceLabel: '안전Dream',
+    visibility: 'PUBLIC',
+    coordPrecision: 'REGION',
+    status: 'ACTIVE',
+    regionName: '서울특별시 강남구',
+    lastSeenAddr: '대모산 입구 부근',
+    lastSeenLat: 37.5172,
+    lastSeenLng: 127.0473,
+    rawMessage:
+      '[안전Dream] 이○○ 씨(남, 81세)를 찾습니다. 160cm, 보통 체형, 회색 점퍼, 검정 바지, 흰색 운동화.',
+    issuedAt: minutesAgo(15),
+    missingPerson: {
+      nameMasked: '이○○',
+      gender: 'M',
+      age: 81,
+      missingAt: null,
+      photoUrl: null,
+    },
+    appearance: {
+      extractStatus: 'SUCCESS',
+      heightCm: 160,
+      bodyType: { text: '보통', level: 'AVERAGE' },
+      top: { text: '회색 점퍼', colorKey: 'gray' },
+      bottom: { text: '검정 바지', colorKey: 'black' },
+      shoes: { text: '흰색 운동화', colorKey: 'white' },
+      features: null,
+    },
+  },
+  {
+    // 검증 전 수집 경보: 시민 목록·상세 어디에도 나오지 않는다(FR-005a)
+    alertId: 5,
+    source: 'DISASTER_SMS',
+    isTest: false,
+    sourceLabel: '긴급재난문자',
+    visibility: 'PENDING_REVIEW',
+    coordPrecision: 'NONE',
+    status: 'ACTIVE',
+    regionName: '서울특별시 가상구',
+    lastSeenAddr: null,
+    lastSeenLat: null,
+    lastSeenLng: null,
+    rawMessage: '[가상경찰서] 배회 중인 가○○씨(남, 79세)를 찾습니다.',
+    issuedAt: minutesAgo(3),
+    missingPerson: null,
+    appearance: null,
+  },
+  {
     alertId: 2,
     source: 'TEST',
     isTest: true,
@@ -102,12 +155,18 @@ function appearanceTags(appearance) {
   return [top?.text, bottom?.text, shoes?.text, ...features_].filter(Boolean).slice(0, MAX_TAGS)
 }
 
+const visibilityOf = (alert) => alert.visibility ?? 'PUBLIC'
+const sourcesOf = (alert) => alert.sources ?? [alert.source]
+const coordPrecisionOf = (alert) => alert.coordPrecision ?? 'EXACT'
+
 function summary(alert, distanceKm) {
   const { missingPerson: p, appearance } = alert
   return {
     alertId: alert.alertId,
     source: alert.source,
     isTest: alert.isTest,
+    sources: sourcesOf(alert),
+    coordPrecision: coordPrecisionOf(alert),
     status: alert.status,
     regionName: alert.regionName,
     lastSeenAddr: alert.lastSeenAddr,
@@ -126,9 +185,10 @@ function summary(alert, distanceKm) {
   }
 }
 
-// GET /api/alerts 목: 위치가 있으면 반경 안·거리순, 없으면 전체·최근 발령순(distanceKm null)
+// GET /api/alerts 목: 공개 경보만. 위치가 있으면 반경 안·거리순(좌표 없는 NONE은 뺀다),
+// 없으면 전체·최근 발령순(distanceKm null)
 export function listAlertsMock({ lat, lng, radiusKm } = {}) {
-  const active = alerts.filter((a) => a.status === 'ACTIVE')
+  const active = alerts.filter((a) => a.status === 'ACTIVE' && visibilityOf(a) === 'PUBLIC')
   if (lat == null || lng == null) {
     return active
       .toSorted((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt))
@@ -136,14 +196,22 @@ export function listAlertsMock({ lat, lng, radiusKm } = {}) {
   }
   const radius = RADIUS_OPTIONS.includes(radiusKm) ? radiusKm : 2
   return active
+    .filter((a) => coordPrecisionOf(a) !== 'NONE')
     .map((a) => [a, kilometers({ lat, lng }, { lat: a.lastSeenLat, lng: a.lastSeenLng })])
     .filter(([, km]) => km <= radius)
     .toSorted(([, x], [, y]) => x - y)
     .map(([a, km]) => summary(a, Math.round(km * 10) / 10))
 }
 
-// GET /api/alerts/{id} 목: 해제되었거나 없으면 null(서버의 404 ALERT_NOT_FOUND)
+// GET /api/alerts/{id} 목: 해제·검증 전이거나 없으면 null(서버의 404 ALERT_NOT_FOUND)
 export function alertDetailMock(alertId) {
   const found = alerts.find((a) => a.alertId === Number(alertId))
-  return found?.status === 'ACTIVE' ? found : null
+  if (found?.status !== 'ACTIVE' || visibilityOf(found) === 'PENDING_REVIEW') return null
+  const { visibility, ...detail } = found
+  return {
+    ...detail,
+    sources: sourcesOf(found),
+    coordPrecision: coordPrecisionOf(found),
+    joinable: visibility === undefined || visibility === 'PUBLIC',
+  }
 }
