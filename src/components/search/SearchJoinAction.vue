@@ -93,6 +93,9 @@ async function handleJoin() {
       // 복구에 실패하면 엉뚱한 경보 번호를 보이지 않고 토스트만 남긴다
       conflictAlertId.value = active?.alertId ? Number(active.alertId) : null
       toast.show('이미 다른 경보를 수색 중입니다.', 'info')
+    } else if (err?.code === 'ALERT_NOT_JOINABLE') {
+      // 숨긴 수집 경보: 상세는 그대로 보이고 새 참여만 막힌다. 해제로 처리하지 않는다 (003 FR-018a)
+      toast.show('현재 새 참여를 받지 않는 경보입니다.', 'info')
     } else if (err?.code === 'ALERT_NOT_FOUND' || err?.code === 'ALERT_RELEASED') {
       search.handleAlertReleased(numericAlertId.value)
       toast.show('종료되었거나 해제된 경보입니다.', 'info')
