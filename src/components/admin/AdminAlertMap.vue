@@ -5,6 +5,7 @@
 import { shallowRef, markRaw, watch, onBeforeUnmount } from 'vue'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import { CANVAS_TOKENS } from '@/styles/canvasTokens'
+import { PRECISION_TEXT, REGION_RADIUS_M } from '@/utils/coordPrecision'
 
 const props = defineProps({
   alerts: { type: Array, default: () => [] },
@@ -15,9 +16,6 @@ const props = defineProps({
   label: { type: String, default: '' },
 })
 const emit = defineEmits(['select-alert', 'select-marker', 'ready'])
-
-// 시군구 중심 좌표라 대략 위치임을 보이는 반경(m)
-const REGION_RADIUS_M = 1500
 
 const ctx = shallowRef({ map: null, kakao: null })
 let drawn = []
@@ -113,7 +111,7 @@ onBeforeUnmount(() => {
     <ul class="legend" aria-label="지도 범례">
       <li><i class="dot brand"></i>수집 경보</li>
       <li><i class="dot test"></i>TEST 경보</li>
-      <li><i class="ring"></i>대략 위치(시군구 중심)</li>
+      <li><i class="ring"></i>{{ PRECISION_TEXT.REGION }}</li>
       <li class="none">좌표 없는 경보는 핀 없음</li>
     </ul>
   </div>

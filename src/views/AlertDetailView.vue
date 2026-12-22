@@ -8,6 +8,7 @@ import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useRealtime } from '@/composables/useRealtime'
 import { useSearchStore } from '@/stores/search'
 import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/format'
+import { PRECISION_TEXT, precisionBadge } from '@/utils/coordPrecision'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import KakaoMap from '@/components/common/KakaoMap.vue'
@@ -17,6 +18,7 @@ import Figure3D from '@/components/alert/Figure3D.vue'
 import AppearanceChips from '@/components/alert/AppearanceChips.vue'
 import AlertReport112Actions from '@/components/alert/AlertReport112Actions.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
+import ApproxAreaLayer from '@/components/alert/ApproxAreaLayer.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
 
 const PLACEHOLDER = '/images/person-placeholder.svg'
@@ -148,8 +150,19 @@ const photo = computed(() =>
 )
 const extractFailed = computed(() => alert.value?.appearance?.extractStatus === 'FAILED')
 const fromPolice = computed(() => alert.value?.sources?.includes('SAFE182'))
+// 좌표 정밀도 (003 FR-014·015): REGION은 시군구 중심이라 핀 대신 점선 원, NONE은 지도 대신 안내
+const precision = computed(() => alert.value?.coordPrecision ?? 'EXACT')
+const hasCoords = computed(
+  () =>
+    precision.value !== 'NONE' && alert.value?.lastSeenLat != null && alert.value?.lastSeenLng != null,
+)
+const approxCenter = computed(() =>
+  hasCoords.value && precision.value === 'REGION'
+    ? { lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng }
+    : null,
+)
 const miniMapMarkers = computed(() =>
-  alert.value?.lastSeenLat != null && alert.value?.lastSeenLng != null
+  hasCoords.value && precision.value !== 'REGION'
     ? [{ lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng, type: 'alert' }]
     : [],
 )
@@ -180,7 +193,12 @@ const miniMapMarkers = computed(() =>
           <TestBadge v-if="alert.isTest" />
           <SourceBadge v-else :sources="alert.sources" />
         </h2>
-        <p class="sub">실종 장소: {{ alert.lastSeenAddr || '미상' }}</p>
+        <p class="sub">
+          실종 장소: {{ alert.lastSeenAddr || '미상' }}
+          <AppTag v-if="precisionBadge(precision)" class="precision">
+            {{ precisionBadge(precision) }}
+          </AppTag>
+        </p>
         <p class="sub">실종 일시: {{ missingAtText(person) }}</p>
       </div>
     </section>
@@ -194,7 +212,7 @@ const miniMapMarkers = computed(() =>
       <p>{{ alert.rawMessage }}</p>
     </section>
 
-    <section v-if="alert.lastSeenLat != null && alert.lastSeenLng != null" class="mini-map-sec">
+    <section v-if="hasCoords" class="mini-map-sec">
       <div class="mini-map-head">
         <h3>주변 발길 밀집도</h3>
         <RouterLink :to="{ name: 'status', query: { alertId: String(alert.alertId) } }" class="more-link">
@@ -203,13 +221,14 @@ const miniMapMarkers = computed(() =>
       </div>
       <KakaoMap
         :center="{ lat: alert.lastSeenLat, lng: alert.lastSeenLng }"
-        :level="5"
+        :level="precision === 'REGION' ? 8 : 5"
         :height="190"
         :markers="miniMapMarkers"
-        :label="alert.lastSeenAddr"
+        :label="precision === 'REGION' ? PRECISION_TEXT.REGION : alert.lastSeenAddr"
         @ready="onMapReady"
       >
         <template #layers>
+          <ApproxAreaLayer :map="mapCtx.map" :kakao="mapCtx.kakao" :center="approxCenter" />
           <DensityLayer
             :map="mapCtx.map"
             :kakao="mapCtx.kakao"
@@ -219,6 +238,12 @@ const miniMapMarkers = computed(() =>
         </template>
         <p class="map-fallback-note">많이 지나간 길일수록 진하게 보여요 (안 감 / 1~2명 / 3~4명 / 5명+)</p>
       </KakaoMap>
+    </section>
+    <section v-else class="mini-map-sec no-coords" role="note">
+      <h3>위치 정보 없음</h3>
+      <p class="sub">
+        경보 문자에서 목격 장소를 지도 좌표로 찾지 못해 지도와 거리 표시를 하지 않아요. 원문의 장소 설명을 참고해 주세요.
+      </p>
     </section>
 
     <p class="source">
@@ -332,6 +357,22 @@ const miniMapMarkers = computed(() =>
   min-height: 32px;
   display: inline-flex;
   align-items: center;
+}
+.precision {
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.no-coords {
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.no-coords h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.no-coords p {
+  margin: 0;
 }
 .map-fallback-note {
   margin: 0;
