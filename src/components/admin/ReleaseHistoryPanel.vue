@@ -5,7 +5,7 @@ import { ref, watch, onMounted } from 'vue'
 import { listReleases, retryRelease } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
 import { monthDay, clockTime } from '@/utils/format'
-import { PURGE_LABEL, REASON_LABEL, purgeText } from './releaseLabels'
+import { DOMAIN_LABEL, PURGE_LABEL, REASON_LABEL, purgeText } from './releaseLabels'
 
 const PAGE_SIZE = 20
 
@@ -63,6 +63,25 @@ async function onRetry(item) {
 
 const releasedText = (iso) => (iso ? `${monthDay(iso)} ${clockTime(iso)}` : '')
 
+// 도메인별 파기 건수와 시도 횟수(FR-018). 확인 파기도 한 번의 시도로 세므로 횟수만으로 실패 여부를 말하지 않는다
+const stepsText = (item) =>
+  (item.steps ?? [])
+    .map((s) => `${DOMAIN_LABEL[s.domain] ?? s.domain} ${s.deletedCount}건(시도 ${s.attempts}회)`)
+    .join(' · ')
+
+// 마지막 시도 시각과, 끝났으면 완료 시각
+function timeText(item) {
+  const last = (item.steps ?? [])
+    .map((s) => s.lastAttemptAt)
+    .filter(Boolean)
+    .toSorted()
+    .at(-1)
+  const parts = []
+  if (last) parts.push(`마지막 시도 ${releasedText(last)}`)
+  if (item.completedAt) parts.push(`완료 ${releasedText(item.completedAt)}`)
+  return parts.join(' · ')
+}
+
 watch(status, () => load(true))
 watch(
   () => props.refreshKey,
@@ -97,6 +116,12 @@ onMounted(() => load(true))
         <div class="row">
           <span class="meta">근거 {{ REASON_LABEL[item.reason] ?? item.reason }}</span>
           <span class="meta">관리자 #{{ item.releasedBy }}</span>
+        </div>
+        <div v-if="item.steps?.length" class="row">
+          <span class="meta">{{ stepsText(item) }}</span>
+        </div>
+        <div v-if="timeText(item)" class="row">
+          <span class="meta">{{ timeText(item) }}</span>
         </div>
         <div class="row">
           <span class="state" role="status">{{ purgeText(item) }}</span>
