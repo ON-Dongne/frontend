@@ -15,3 +15,10 @@ export function purgeText(item) {
   const left = (item.steps ?? []).filter((s) => s.status !== 'DONE').map((s) => DOMAIN_LABEL[s.domain] ?? s.domain)
   return left.length ? `${label}(남은 도메인: ${left.join(', ')})` : label
 }
+
+// 해제 근거 문구. 확인 단계(ReleaseConfirmDialog)의 선택지와 같다
+export const REASON_LABEL = {
+  FOUND: '실종자 발견',
+  SOURCE_CONFIRMED: '출처에서 해제 확인',
+  ERROR_OR_TEST: '오발령 또는 시험',
+}

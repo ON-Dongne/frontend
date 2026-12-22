@@ -1,0 +1,226 @@
+<script setup>
+// 005 해제 감사 이력 (US4, FR-018~FR-020, FR-023). 이력에는 경보 번호, 출처, TEST 여부, 근거, 상태, 건수만 있고 이름·원문·장소는
+// 없다. 재시도가 필요한 해제는 여기서도 다시 시도할 수 있다. 실패 응답은 공통 요청 함수가 토스트로 알린다
+import { ref, watch, onMounted } from 'vue'
+import { listReleases, retryRelease } from '@/api/admin'
+import { useToastStore } from '@/stores/toast'
+import { monthDay, clockTime } from '@/utils/format'
+import { PURGE_LABEL, REASON_LABEL, purgeText } from './releaseLabels'
+
+const PAGE_SIZE = 20
+
+const props = defineProps({
+  // 바뀌면 처음부터 다시 불러온다. 관제 화면이 해제나 다시 시도 뒤 올린다
+  refreshKey: { type: Number, default: 0 },
+})
+const emit = defineEmits(['retried'])
+
+const toast = useToastStore()
+const items = ref([])
+const total = ref(0)
+const page = ref(0)
+const status = ref('')
+const loading = ref(false)
+const failed = ref(false)
+const retrying = ref(null)
+let seq = 0
+
+async function load(reset) {
+  const next = reset ? 0 : page.value + 1
+  const mine = ++seq
+  loading.value = true
+  failed.value = false
+  try {
+    const res = await listReleases(
+      { page: next, size: PAGE_SIZE, purgeStatus: status.value || null },
+      { suppressToast: true },
+    )
+    if (mine !== seq) return
+    const list = res?.items ?? []
+    items.value = reset ? list : [...items.value, ...list]
+    total.value = res?.total ?? items.value.length
+    page.value = next
+  } catch {
+    if (mine === seq) failed.value = true
+  } finally {
+    if (mine === seq) loading.value = false
+  }
+}
+
+async function onRetry(item) {
+  retrying.value = item.releaseId
+  try {
+    const next = await retryRelease(item.releaseId)
+    toast.show(`경보 #${next.alertId} ${purgeText(next)}`, next.purgeStatus === 'RETRY_NEEDED' ? 'error' : 'info')
+    emit('retried', next)
+    await load(true)
+  } catch {
+    // 공통 요청 함수가 토스트를 띄운다
+  } finally {
+    retrying.value = null
+  }
+}
+
+const releasedText = (iso) => (iso ? `${monthDay(iso)} ${clockTime(iso)}` : '')
+
+watch(status, () => load(true))
+watch(
+  () => props.refreshKey,
+  () => load(true),
+)
+onMounted(() => load(true))
+</script>
+
+<template>
+  <section class="history" aria-label="해제 이력">
+    <div class="head">
+      <select v-model="status" class="filter" aria-label="파기 상태로 거르기">
+        <option value="">전체</option>
+        <option v-for="(label, key) in PURGE_LABEL" :key="key" :value="key">{{ label }}</option>
+      </select>
+      <span class="sub">{{ total }}건</span>
+    </div>
+
+    <p v-if="failed" class="empty" role="alert">
+      해제 이력을 불러오지 못했어요.
+      <button type="button" class="more" @click="load(true)">다시 불러오기</button>
+    </p>
+    <p v-else-if="!loading && !items.length" class="empty">해제 이력이 없습니다.</p>
+
+    <ul v-if="items.length">
+      <li v-for="item in items" :key="item.releaseId" :class="{ failed: item.purgeStatus === 'RETRY_NEEDED' }">
+        <div class="row">
+          <strong>경보 #{{ item.alertId }}</strong>
+          <span v-if="item.isTest" class="test">TEST</span>
+          <span class="meta">{{ item.source }} · {{ releasedText(item.releasedAt) }}</span>
+        </div>
+        <div class="row">
+          <span class="meta">근거 {{ REASON_LABEL[item.reason] ?? item.reason }}</span>
+          <span class="meta">관리자 #{{ item.releasedBy }}</span>
+        </div>
+        <div class="row">
+          <span class="state" role="status">{{ purgeText(item) }}</span>
+          <button
+            v-if="item.purgeStatus === 'RETRY_NEEDED'"
+            type="button"
+            class="retry"
+            :disabled="retrying != null"
+            @click="onRetry(item)"
+          >
+            {{ retrying === item.releaseId ? '다시 시도 중' : '다시 시도' }}
+          </button>
+        </div>
+      </li>
+    </ul>
+
+    <button
+      v-if="items.length < total && !failed"
+      type="button"
+      class="more"
+      :disabled="loading"
+      @click="load(false)"
+    >
+      {{ loading ? '불러오는 중' : '더 보기' }}
+    </button>
+  </section>
+</template>
+
+<style scoped>
+.history {
+  display: grid;
+  gap: 8px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.filter {
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+}
+.sub,
+.meta {
+  font-size: 12px;
+  color: var(--mute);
+}
+.empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mute);
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+li {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  min-width: 0;
+}
+li.failed {
+  border-color: var(--danger);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.test {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--mute);
+  font-size: 11px;
+  font-weight: 700;
+}
+.state {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+li.failed .state {
+  color: var(--danger);
+}
+.retry,
+.more {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.retry {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.retry:disabled,
+.more:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+</style>

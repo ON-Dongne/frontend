@@ -418,6 +418,36 @@ function mockReleaseError(alertId, reason) {
   return undefined
 }
 
+// 005 해제 이력 (contracts/admin-release.md 3장). 목 모드에서는 이 화면에서 해제한 기록을 최근 순으로 돌려준다
+const RELEASE_HISTORY_MAX_SIZE = 100
+
+function mockReleaseHistory(page, size, purgeStatus) {
+  const all = [...mockReleases.values()]
+    .filter((r) => !purgeStatus || r.purgeStatus === purgeStatus)
+    .toSorted((a, b) => b.releasedAt.localeCompare(a.releasedAt) || b.releaseId - a.releaseId)
+  const items = all.slice(page * size, page * size + size).map((r) => ({
+    ...structuredClone(r),
+    releasedBy: 1,
+    steps: r.steps.map((s) => ({ lastAttemptAt: r.releasedAt, lastError: null, ...s })),
+  }))
+  return { items, page, size, total: all.length }
+}
+
+/**
+ * 해제 이력. 최근 해제 순이고 page는 0부터, size는 최대 100, purgeStatus를 주면 그 상태만 준다.
+ * releasedBy는 관리자 번호뿐이고 이름·원문·장소는 없다
+ */
+export const listReleases = ({ page = 0, size = 20, purgeStatus = null } = {}, options = {}) =>
+  request('GET', '/admin/releases', {
+    ...options,
+    params: { page, size, ...(purgeStatus && { purgeStatus }) },
+    mock: () => mockReleaseHistory(page, size, purgeStatus),
+    mockError:
+      page < 0 || size < 1 || size > RELEASE_HISTORY_MAX_SIZE
+        ? { status: 400, code: 'INVALID_INPUT', message: '입력값을 확인해 주세요.' }
+        : undefined,
+  })
+
 /**
  * 공식 해제. reason은 FOUND, SOURCE_CONFIRMED, ERROR_OR_TEST. 같은 사건으로 묶인 진행 중 경보도 함께 해제된다.
  * 이미 해제된 경보면 alreadyReleased: true와 묶음의 현재 상태를 돌려준다

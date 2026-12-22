@@ -11,8 +11,10 @@ const props = defineProps({
   alert: { type: Object, required: true },
   // 묶인 경보 수를 세는 관제 경보 목록 전부
   alerts: { type: Array, default: () => [] },
+  // @released 듣는 함수. emit 대신 prop으로 받는다: 해제 통지가 응답보다 먼저 오면 관제 화면이 목록을 다시 불러
+  // 이 버튼이 응답 전에 사라지는데, 사라진 컴포넌트의 emit은 버려져 결과 표시가 뜨지 않는다
+  onReleased: { type: Function, default: null },
 })
-const emit = defineEmits(['released'])
 
 const toast = useToastStore()
 
@@ -41,7 +43,7 @@ async function onConfirm(reason) {
     result.value = resultText(res)
     open.value = false
     toast.show(`경보 #${props.alert.alertId} ${result.value}`, 'info')
-    emit('released', res)
+    props.onReleased?.(res)
   } catch {
     // 공통 요청 함수가 토스트를 띄운다. 확인 단계는 열어 둬 다시 시도할 수 있다
   } finally {
