@@ -5,6 +5,7 @@ import { ref } from 'vue'
 import { verifySource } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
 import { personLabel, timeAgo } from '@/utils/format'
+import { PRECISION_TEXT } from '@/utils/coordPrecision'
 
 defineProps({ alerts: { type: Array, default: () => [] } })
 const emit = defineEmits(['changed'])
@@ -14,7 +15,6 @@ const busyId = ref(null)
 
 const SOURCE_NAME = { DISASTER_SMS: '긴급재난문자', SAFE182: '안전Dream' }
 const EXTRACT_TEXT = { PENDING: '추출 중', FAILED: '추출 실패', SUCCESS: '없음' }
-const PRECISION_TEXT = { EXACT: '주소 좌표', REGION: '대략 위치(시군구 중심)', NONE: '위치 정보 없음' }
 
 function garments(ap) {
   if (!ap || ap.extractStatus !== 'SUCCESS') return null

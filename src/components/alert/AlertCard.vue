@@ -7,6 +7,7 @@ import AppTag from '@/components/common/AppTag.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 import SourceBadge from '@/components/alert/SourceBadge.vue'
 import { personLabel, timeAgo } from '@/utils/format'
+import { precisionBadge } from '@/utils/coordPrecision'
 
 const PLACEHOLDER = '/images/person-placeholder.svg'
 
@@ -49,6 +50,9 @@ const outfitNote = computed(() => {
       <div class="tags">
         <SourceBadge v-if="!alert.isTest" :sources="alert.sources" />
         <AppTag v-if="alert.distanceKm != null">{{ alert.distanceKm }}km</AppTag>
+        <AppTag v-if="precisionBadge(alert.coordPrecision)">
+          {{ precisionBadge(alert.coordPrecision) }}
+        </AppTag>
         <AppTag v-for="t in tags" :key="t" tone="ok">{{ t }}</AppTag>
         <span v-if="outfitNote" class="sub">{{ outfitNote }}</span>
       </div>
