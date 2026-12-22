@@ -1,12 +1,16 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, markRaw, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { getAlerts } from '@/api/alerts'
+import { getAlerts, getAlert } from '@/api/alerts'
+import { getAlertDensity } from '@/api/density'
 import { useAlertFreshness } from '@/composables/useAlertFreshness'
+import { useRealtime } from '@/composables/useRealtime'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
 import { personLabel, timeAgo } from '@/utils/format'
+import { decodeGeohashBounds } from '@/utils/geohash'
 import KakaoMap from '@/components/common/KakaoMap.vue'
+import DensityLayer from '@/components/search/DensityLayer.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
@@ -20,15 +24,45 @@ const { withoutEnded, markEnded } = useAlertFreshness()
 
 const alerts = ref([])
 const selectedId = ref(null)
+const densityCells = ref([])
 const loading = ref(true)
 const loadError = ref(false)
+const mapCtx = shallowRef({ map: null, kakao: null })
+let densityReqSeq = 0
+
+function onMapReady(ctx) {
+  mapCtx.value = {
+    map: ctx?.map ? markRaw(ctx.map) : null,
+    kakao: ctx?.kakao ? markRaw(ctx.kakao) : null,
+  }
+}
+
+const DEFAULT_MAP_CENTER = { lat: 37.5006, lng: 127.0364 }
 
 const selectedAlert = computed(
   () => alerts.value.find((a) => a.alertId === selectedId.value) ?? alerts.value[0] ?? null,
 )
 
+const selectedAddrLabel = computed(() => selectedAlert.value?.lastSeenAddr || '목격 위치 미상')
+
+const mapCenter = computed(() => {
+  if (selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null) {
+    return { lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng }
+  }
+  for (const cell of densityCells.value) {
+    const bounds = decodeGeohashBounds(cell?.cellHash)
+    if (bounds) {
+      return {
+        lat: (bounds.sw.lat + bounds.ne.lat) / 2,
+        lng: (bounds.sw.lng + bounds.ne.lng) / 2,
+      }
+    }
+  }
+  return DEFAULT_MAP_CENTER
+})
+
 const mapMarkers = computed(() =>
-  selectedAlert.value
+  selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null
     ? [{ lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng, type: 'alert' }]
     : [],
 )
@@ -60,15 +94,74 @@ function syncSelectedId() {
   }
 }
 
+async function fetchDensity(alertId) {
+  if (alertId == null) {
+    densityCells.value = []
+    return
+  }
+  const seq = ++densityReqSeq
+  try {
+    const res = await getAlertDensity(alertId, { suppressToast: true })
+    if (seq !== densityReqSeq) return
+    if (!res) {
+      handleReleased(alertId)
+      return
+    }
+    densityCells.value = Array.isArray(res.cells) ? res.cells : []
+  } catch (err) {
+    if (seq !== densityReqSeq) return
+    if (err?.status === 404 || err?.code === 'ALERT_NOT_FOUND') {
+      handleReleased(alertId)
+      return
+    }
+    densityCells.value = []
+  }
+}
+
+function handleReleased(alertId) {
+  markEnded(alertId)
+  search.handleAlertReleased(alertId)
+  if (Number(selectedAlert.value?.alertId) === Number(alertId)) {
+    densityCells.value = []
+  }
+  loadAlerts()
+}
+
+const realtime = useRealtime({
+  mode: 'public',
+  alertId: () => selectedAlert.value?.alertId ?? null,
+  onEvent(msg) {
+    if (!msg) return
+    if (msg.type === 'DENSITY_UPDATED' && Number(msg.alertId) === Number(selectedAlert.value?.alertId)) {
+      densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
+    }
+    if (msg.type === 'ALERT_RELEASED') {
+      handleReleased(msg.alertId)
+    }
+  },
+  async onResync() {
+    const currentId = selectedAlert.value?.alertId
+    if (currentId == null) return
+    try {
+      const latest = await getAlert(currentId)
+      if (!latest || latest.status !== 'ACTIVE') {
+        handleReleased(currentId)
+        return
+      }
+      await fetchDensity(currentId)
+    } catch {
+      // 일시 통신 오류는 다음 폴링에서 재시도한다
+    }
+  },
+})
+
 async function loadAlerts() {
   loading.value = true
   loadError.value = false
   try {
-    // 상세나 수색에서 종료를 확인한 경보는 늦은 목록 응답에 섞여 와도 뺀다 (001 US3)
     const raw = (await getAlerts({})) ?? []
     alerts.value = withoutEnded(raw).filter((a) => !search.releasedAlertIds.has(Number(a.alertId)))
     syncSelectedId()
-    // 고른 경보가 이미 목록에 없으면 남은 복귀 대상을 버려 나중에 엉뚱하게 시작하지 않게 한다
     const pendingId = user.pendingStartAlertId
     if (pendingId != null && !alerts.value.some((a) => a.alertId === Number(pendingId))) {
       user.pendingStartAlertId = null
@@ -81,11 +174,21 @@ async function loadAlerts() {
   }
 }
 
-// 수색 참여 중 해제를 알게 되면 종료 목록에 남기고 목록을 다시 받는다
 function onSearchFoundReleased(alertId) {
-  markEnded(alertId)
-  loadAlerts()
+  handleReleased(alertId)
 }
+
+watch(
+  () => selectedAlert.value?.alertId ?? null,
+  (nextId) => {
+    realtime.stop()
+    densityCells.value = []
+    if (nextId != null) {
+      fetchDensity(nextId)
+      realtime.start()
+    }
+  },
+)
 
 watch(
   () => search.releasedAlertIds,
@@ -101,6 +204,7 @@ watch(
 
 onMounted(loadAlerts)
 onBeforeUnmount(() => {
+  realtime.stop()
   search.lastFinishedSummary = null
 })
 </script>
@@ -155,15 +259,24 @@ onBeforeUnmount(() => {
     <template v-if="selectedAlert">
       <KakaoMap
         class="mt"
-        :center="{ lat: selectedAlert.lastSeenLat, lng: selectedAlert.lastSeenLng }"
+        :center="mapCenter"
         :level="5"
-        :height="240"
+        :height="260"
         :markers="mapMarkers"
-        :label="selectedAlert.lastSeenAddr"
+        :label="selectedAddrLabel"
+        @ready="onMapReady"
       >
         <template #layers>
-          <div data-slot="density-layer"></div>
+          <DensityLayer
+            :map="mapCtx.map"
+            :kakao="mapCtx.kakao"
+            :cells="densityCells"
+            :show-legend="true"
+          />
         </template>
+        <p class="map-fallback-note">
+          많이 지나간 길일수록 진하게 보여요 (안 감 / 1~2명 / 3~4명 / 5명+)
+        </p>
       </KakaoMap>
 
       <div class="card">
@@ -171,7 +284,9 @@ onBeforeUnmount(() => {
           <b>{{ personLabel(selectedAlert.missingPerson) }}</b>
           <AppTag>{{ timeAgo(selectedAlert.issuedAt) }} 발령</AppTag>
         </div>
-        <p class="sub mt">{{ selectedAlert.lastSeenAddr }} / 합산 발길 밀집도는 다음 단계에서 연결됩니다.</p>
+        <p class="sub mt">
+          {{ selectedAddrLabel }} 주변의 합산 발길 밀집도를 표시합니다. 개인 위치나 이동 경로는 공개되지 않습니다.
+        </p>
       </div>
 
       <SearchJoinAction
@@ -223,5 +338,11 @@ onBeforeUnmount(() => {
   border-color: var(--brand);
   color: var(--on-fg);
   font-weight: 700;
+}
+.map-fallback-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--mute);
+  text-align: center;
 }
 </style>

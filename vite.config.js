@@ -43,7 +43,7 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/ws\//],
         runtimeCaching: [],
       },
     }),
@@ -54,9 +54,13 @@ export default defineConfig({
     },
   },
   server: {
-    // VITE_USE_MOCK=false로 실제 서버를 부를 때 /api를 로컬 Spring Boot로 넘긴다
+    // VITE_USE_MOCK=false로 실제 서버를 부를 때 /api와 /ws를 로컬 Spring Boot로 넘긴다
     proxy: {
       '/api': 'http://localhost:8080',
+      '/ws': {
+        target: 'http://localhost:8080',
+        ws: true,
+      },
     },
   },
 })

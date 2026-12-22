@@ -23,6 +23,10 @@ export function configureClientHooks({ onUnauthorized, onToast } = {}) {
   hooks.onToast = onToast ?? null
 }
 
+export function notifyUnauthorized(err) {
+  hooks.onUnauthorized?.(err)
+}
+
 function buildQuery(params) {
   if (!params) return ''
   const sp = new URLSearchParams()
