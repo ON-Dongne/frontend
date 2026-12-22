@@ -99,8 +99,8 @@ watch(
     fittedKey = null
   },
 )
-watch([() => props.map, () => props.kakao], () => redraw(), { immediate: true })
-watch(() => props.cells, () => redraw(), { deep: true })
+watch([() => props.map, () => props.kakao], () => redraw(), { immediate: true, flush: 'post' })
+watch(() => props.cells, () => redraw(), { deep: true, flush: 'post' })
 
 onBeforeUnmount(clearRectangles)
 </script>

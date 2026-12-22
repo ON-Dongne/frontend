@@ -161,6 +161,9 @@ const approxCenter = computed(() =>
     ? { lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng }
     : null,
 )
+const miniMapCenter = computed(() =>
+  hasCoords.value ? { lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng } : null,
+)
 const miniMapMarkers = computed(() =>
   hasCoords.value && precision.value !== 'REGION'
     ? [{ lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng, type: 'alert' }]
@@ -220,7 +223,7 @@ const miniMapMarkers = computed(() =>
         </RouterLink>
       </div>
       <KakaoMap
-        :center="{ lat: alert.lastSeenLat, lng: alert.lastSeenLng }"
+        :center="miniMapCenter"
         :level="precision === 'REGION' ? 8 : 3"
         :height="190"
         :markers="miniMapMarkers"

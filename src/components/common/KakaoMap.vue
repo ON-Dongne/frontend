@@ -132,11 +132,12 @@ watch(
   { deep: true },
 )
 watch(
-  () => [props.center.lat, props.center.lng, props.level],
-  () => {
-    if (!map) return
-    map.setLevel(props.level)
-    map.setCenter(latLng(props.center))
+  [() => props.center?.lat, () => props.center?.lng, () => props.level],
+  ([lat, lng, level], [prevLat, prevLng, prevLevel]) => {
+    if (!map || lat == null || lng == null) return
+    if (lat === prevLat && lng === prevLng && level === prevLevel) return
+    map.setLevel(level)
+    map.setCenter(latLng({ lat, lng }))
   },
 )
 
