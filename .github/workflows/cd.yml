@@ -6,68 +6,77 @@ on:
     branches: [master]
 
 concurrency:
-  group: ondongne-production-deploy
+  group: ondongne-frontend-cd-dispatch
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Deploy Frontend PWA to AWS EC2 (ondongne.site)
+  dispatch-deploy:
+    name: Dispatch Deploy to ON-Dongne/backend
     if: github.event_name == 'workflow_dispatch' || vars.CD_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Check deployment secrets when triggered manually
+      - name: Check dispatch token configuration
         id: check
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+          CD_ENABLED_FLAG: ${{ vars.CD_ENABLED }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [[ -z "$DEPLOY_HOST" || -z "$DEPLOY_USER" || -z "$DEPLOY_SSH_KEY" ]]; then
+          if [[ -z "$DEPLOY_DISPATCH_TOKEN" ]]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
             {
-              echo "### Production CD Setup Guide"
-              echo "자동 배포를 활성화하려면 GitHub 저장소 **Settings -> Secrets and variables -> Actions**에 아래 항목을 등록하세요."
-              echo "- Secrets: \`DEPLOY_HOST\`, \`DEPLOY_USER\`, \`DEPLOY_SSH_KEY\` (선택: \`DEPLOY_PORT\`, \`DEPLOY_PATH\`)"
-              echo "- Variables: \`CD_ENABLED=true\`"
+              echo "### Production CD Setup Guide (Centralized in ON-Dongne/backend)"
+              echo "백엔드와 프론트엔드의 동시 SSH 배포 경합을 방지하기 위해 실제 EC2 배포(\`deploy/deploy.sh\`)는 **\`ON-Dongne/backend\`의 \`cd.yml\` 단일 워크플로우**로 일원화되어 있습니다."
+              echo ""
+              echo "프론트엔드 \`master\` 반영 시 백엔드 배포 워크플로우를 자동 호출하려면 GitHub 저장소 **Settings -> Secrets and variables -> Actions**에 아래 항목을 등록하세요."
+              echo "- Secrets: \`DEPLOY_DISPATCH_TOKEN\` (\`ON-Dongne/backend\` 저장소에 \`Contents: Read and write\` 권한을 가진 Fine-grained PAT)"
+              echo "- Variables: \`CD_ENABLED=true\` (\`ON-Dongne/backend\` 저장소의 배포 시크릿과 \`CD_ENABLED=true\`도 함께 활성화되어야 합니다)"
             } >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$CD_ENABLED_FLAG" == "true" && "$EVENT_NAME" != "workflow_dispatch" ]]; then
+              echo "[FAIL] CD_ENABLED=true 상태에서 DEPLOY_DISPATCH_TOKEN 시크릿이 누락되었습니다." >&2
+              exit 1
+            fi
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Deploy via SSH (backend/deploy/deploy.sh)
+      - name: Trigger ON-Dongne/backend deployment via repository_dispatch
         if: steps.check.outputs.configured == 'true'
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '~/finalproject/backend' }}
+          DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+          SOURCE_EVENT: ${{ github.event_name }}
+          SOURCE_ACTOR: ${{ github.actor }}
         run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$DEPLOY_PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          payload=$(jq -n \
+            --arg repo "ON-Dongne/frontend" \
+            --arg sha "$SOURCE_SHA" \
+            --arg ref "$SOURCE_REF" \
+            --arg event_name "$SOURCE_EVENT" \
+            --arg actor "$SOURCE_ACTOR" \
+            '{
+              event_type: "frontend-updated",
+              client_payload: {
+                repository: $repo,
+                sha: $sha,
+                ref: $ref,
+                event_name: $event_name,
+                actor: $actor
+              }
+            }')
 
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "${DEPLOY_USER}@${DEPLOY_HOST}" bash -se <<EOF
-          set -euo pipefail
-          cd ${DEPLOY_PATH}
-          (cd ../frontend && git fetch origin master && git checkout master && git merge --ff-only origin/master)
-          git fetch origin master
-          git checkout master
-          git merge --ff-only origin/master
-          bash deploy/deploy.sh
-          EOF
+          http_code=$(curl -sS -o /tmp/dispatch_resp.txt -w "%{http_code}" \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DEPLOY_DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/ON-Dongne/backend/dispatches \
+            -d "$payload")
 
-      - name: Production HTTP health check (https://ondongne.site)
-        if: steps.check.outputs.configured == 'true'
-        run: |
-          for i in {1..15}; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" https://ondongne.site/ || true)
-            if [[ "$code" == "200" ]]; then
-              echo "[OK] https://ondongne.site/ responded HTTP 200"
-              exit 0
-            fi
-            sleep 3
-          done
-          echo "[FAIL] https://ondongne.site/ did not return HTTP 200" >&2
-          exit 1
+          if [[ "$http_code" != "204" ]]; then
+            echo "[FAIL] repository_dispatch to ON-Dongne/backend failed (HTTP ${http_code})" >&2
+            cat /tmp/dispatch_resp.txt >&2 || true
+            exit 1
+          fi
+          echo "[OK] Dispatched frontend-updated (${SOURCE_SHA}) to ON-Dongne/backend (HTTP 204)"
