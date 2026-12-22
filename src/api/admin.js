@@ -429,6 +429,44 @@ export const releaseAlert = (alertId, reason) =>
     mockError: mockReleaseError(alertId, reason),
   })
 
+function findMockRelease(releaseId) {
+  return [...mockReleases.values()].find((r) => r.releaseId === releaseId)
+}
+
+// 목 모드의 다시 시도: 재시도 필요 → 확인 중 → 완료 순으로 한 단계씩 나아간다
+function mockRetry(releaseId) {
+  const item = findMockRelease(releaseId)
+  if (item.purgeStatus === 'VERIFYING') {
+    Object.assign(item, { purgeStatus: 'COMPLETED', completedAt: new Date().toISOString() })
+  } else {
+    item.purgeStatus = 'VERIFYING'
+    for (const step of item.steps) {
+      if (step.status !== 'DONE') Object.assign(step, { status: 'DONE', attempts: step.attempts + 1 })
+    }
+  }
+  const { releasedAt: _releasedAt, ...rest } = item
+  return structuredClone(rest)
+}
+
+function mockRetryError(releaseId) {
+  const item = findMockRelease(releaseId)
+  if (!item) return { status: 404, code: 'NOT_FOUND', message: '요청한 주소를 찾을 수 없습니다.' }
+  if (item.purgeStatus === 'COMPLETED') {
+    return { status: 409, code: 'RELEASE_ALREADY_COMPLETED', message: '이미 파기까지 끝난 해제입니다.' }
+  }
+  return undefined
+}
+
+/**
+ * 파기 다시 시도 (contracts/admin-release.md 2장). 다음 시도를 지금으로 당겨 바로 한 번 진행하고 해제 한 건의 현재 상태를 돌려준다.
+ * 이미 완료됐으면 409 RELEASE_ALREADY_COMPLETED
+ */
+export const retryRelease = (releaseId) =>
+  request('POST', `/admin/releases/${releaseId}/retry`, {
+    mock: () => mockRetry(releaseId),
+    mockError: mockRetryError(releaseId),
+  })
+
 /**
  * 004 관제 지표(수색 중 인원·미처리 제보). 004 서버가 없어 404면 목 값에 isMock: true를 붙여 "목 데이터"로 보여 준다(FR-025)
  */
