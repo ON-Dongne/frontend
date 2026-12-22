@@ -316,14 +316,26 @@ function mockVerify(source, alertId, result) {
   return structuredClone(state)
 }
 
-/** 변환 확인. result는 CORRECT 또는 WRONG. 이미 검증됐으면 409 SOURCE_ALREADY_VERIFIED */
+function mockVerifyError(source, alertId, result) {
+  if (sourceStates.find((s) => s.source === source)?.verified) {
+    return { status: 409, code: 'SOURCE_ALREADY_VERIFIED', message: '이미 검증된 출처입니다.' }
+  }
+  const alert = activeMockAlerts().find((a) => a.alertId === alertId)
+  if (result === 'CORRECT' && alert?.appearance?.extractStatus === 'PENDING') {
+    return { status: 409, code: 'EXTRACTION_PENDING', message: '착의 추출이 끝난 뒤 변환을 확인해 주세요.' }
+  }
+  return undefined
+}
+
+/**
+ * 변환 확인. result는 CORRECT 또는 WRONG. 이미 검증됐으면 409 SOURCE_ALREADY_VERIFIED, 추출 중 경보의 CORRECT는
+ * 409 EXTRACTION_PENDING
+ */
 export const verifySource = (source, alertId, result) =>
   request('POST', `/admin/sync/sources/${source}/verify`, {
     body: { alertId, result },
     mock: () => mockVerify(source, alertId, result),
-    mockError: sourceStates.find((s) => s.source === source)?.verified
-      ? { status: 409, code: 'SOURCE_ALREADY_VERIFIED', message: '이미 검증된 출처입니다.' }
-      : undefined,
+    mockError: mockVerifyError(source, alertId, result),
   })
 
 let mockIncidentSeq = 100
