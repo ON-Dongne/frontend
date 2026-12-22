@@ -27,6 +27,7 @@ const tracker = useSearchTracker()
 
 const busy = ref(false)
 const conflictAlertId = ref(null)
+const notJoinable = ref(false)
 const permSheetOpen = ref(false)
 const permReason = ref('DENIED')
 const permMessage = ref('')
@@ -34,6 +35,9 @@ const permMessage = ref('')
 const numericAlertId = computed(() => Number(props.alertId))
 const isSearchingThis = computed(
   () => search.isSearching && Number(search.session?.alertId) === numericAlertId.value,
+)
+const isJoinBlocked = computed(
+  () => !isSearchingThis.value && (props.initialAlert?.joinable === false || notJoinable.value),
 )
 const activeOtherAlertId = computed(() => {
   if (conflictAlertId.value != null) return conflictAlertId.value
@@ -47,6 +51,11 @@ async function handleJoin() {
   if (busy.value) return
   if (isSearchingThis.value) {
     await router.push({ name: 'searching', params: { id: numericAlertId.value } })
+    return
+  }
+
+  if (isJoinBlocked.value) {
+    toast.show('현재 새 참여를 받지 않는 경보입니다.', 'info')
     return
   }
 
@@ -75,6 +84,11 @@ async function handleJoin() {
       emit('alert-released', numericAlertId.value)
       return
     }
+    if (!isSearchingThis.value && latest.joinable === false) {
+      notJoinable.value = true
+      toast.show('현재 새 참여를 받지 않는 경보입니다.', 'info')
+      return
+    }
 
     const loc = await requestPermissionAndLocate()
     if (!loc.ok) {
@@ -97,6 +111,9 @@ async function handleJoin() {
       search.handleAlertReleased(numericAlertId.value)
       toast.show('종료되었거나 해제된 경보입니다.', 'info')
       emit('alert-released', numericAlertId.value)
+    } else if (err?.code === 'ALERT_NOT_JOINABLE') {
+      notJoinable.value = true
+      toast.show('현재 새 참여를 받지 않는 경보입니다.', 'info')
     } else {
       toast.show(err?.message || '수색을 시작하지 못했습니다.', 'error')
     }
@@ -118,11 +135,18 @@ function consumePendingStartIfReady() {
 }
 
 onMounted(consumePendingStartIfReady)
-// 다른 경보로 바뀌면 이전 경보에서 받은 충돌 안내를 지운다
+// 다른 경보로 바뀌면 이전 경보에서 받은 충돌 안내를 지우고, 참여 가능 여부 변경 시 제한 상태를 초기화한다
 watch(
   () => props.alertId,
   () => {
     conflictAlertId.value = null
+    notJoinable.value = false
+  },
+)
+watch(
+  () => props.initialAlert?.joinable,
+  () => {
+    notJoinable.value = false
   },
 )
 watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], consumePendingStartIfReady)
@@ -140,7 +164,15 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
       </AppButton>
     </div>
 
-    <AppButton variant="on" :disabled="busy" @click="handleJoin">
+    <p v-if="!isSearchingThis && isJoinBlocked" class="not-joinable-msg" role="status">
+      현재 새 참여를 받지 않는 경보입니다.
+    </p>
+
+    <AppButton
+      variant="on"
+      :disabled="busy || (!isSearchingThis && isJoinBlocked)"
+      @click="handleJoin"
+    >
       {{ isSearchingThis ? '수색 이어하기' : busy ? '위치 확인 중…' : '수색 참여하기' }}
     </AppButton>
 
@@ -170,5 +202,15 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
   font-size: 13px;
   font-weight: 600;
   color: var(--brand);
+}
+.not-joinable-msg {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 600;
 }
 </style>
