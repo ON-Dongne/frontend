@@ -8,6 +8,7 @@ import { useRealtime } from '@/composables/useRealtime'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
 import { personLabel, timeAgo } from '@/utils/format'
+import { decodeGeohashBounds } from '@/utils/geohash'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
@@ -36,12 +37,32 @@ function onMapReady(ctx) {
   }
 }
 
+const DEFAULT_MAP_CENTER = { lat: 37.5006, lng: 127.0364 }
+
 const selectedAlert = computed(
   () => alerts.value.find((a) => a.alertId === selectedId.value) ?? alerts.value[0] ?? null,
 )
 
+const selectedAddrLabel = computed(() => selectedAlert.value?.lastSeenAddr || '목격 위치 미상')
+
+const mapCenter = computed(() => {
+  if (selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null) {
+    return { lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng }
+  }
+  for (const cell of densityCells.value) {
+    const bounds = decodeGeohashBounds(cell?.cellHash)
+    if (bounds) {
+      return {
+        lat: (bounds.sw.lat + bounds.ne.lat) / 2,
+        lng: (bounds.sw.lng + bounds.ne.lng) / 2,
+      }
+    }
+  }
+  return DEFAULT_MAP_CENTER
+})
+
 const mapMarkers = computed(() =>
-  selectedAlert.value
+  selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null
     ? [{ lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng, type: 'alert' }]
     : [],
 )
@@ -238,11 +259,11 @@ onBeforeUnmount(() => {
     <template v-if="selectedAlert">
       <KakaoMap
         class="mt"
-        :center="{ lat: selectedAlert.lastSeenLat, lng: selectedAlert.lastSeenLng }"
+        :center="mapCenter"
         :level="5"
         :height="260"
         :markers="mapMarkers"
-        :label="selectedAlert.lastSeenAddr"
+        :label="selectedAddrLabel"
         @ready="onMapReady"
       >
         <template #layers>
@@ -264,7 +285,7 @@ onBeforeUnmount(() => {
           <AppTag>{{ timeAgo(selectedAlert.issuedAt) }} 발령</AppTag>
         </div>
         <p class="sub mt">
-          {{ selectedAlert.lastSeenAddr }} 주변의 합산 발길 밀집도를 표시합니다. 개인 위치나 이동 경로는 공개되지 않습니다.
+          {{ selectedAddrLabel }} 주변의 합산 발길 밀집도를 표시합니다. 개인 위치나 이동 경로는 공개되지 않습니다.
         </p>
       </div>
 
