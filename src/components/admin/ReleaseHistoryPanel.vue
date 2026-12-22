@@ -1,19 +1,23 @@
 <script setup>
 // 005 해제 감사 이력 (US4, FR-018~FR-020, FR-023). 이력에는 경보 번호, 출처, TEST 여부, 근거, 상태, 건수만 있고 이름·원문·장소는
 // 없다. 재시도가 필요한 해제는 여기서도 다시 시도할 수 있다. 실패 응답은 공통 요청 함수가 토스트로 알린다
-import { ref, watch, onMounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { listReleases, retryRelease } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
 import { monthDay, clockTime } from '@/utils/format'
 import { DOMAIN_LABEL, PURGE_LABEL, REASON_LABEL, purgeText } from './releaseLabels'
 
 const PAGE_SIZE = 20
+// 서버가 스스로 이어 가는 상태. 이 상태가 목록에 있을 때만 다시 조회한다
+const MOVING_STATUSES = ['IN_PROGRESS', 'VERIFYING']
+const REFRESH_MS = 12_000
 
 const props = defineProps({
   // 바뀌면 처음부터 다시 불러온다. 관제 화면이 해제나 다시 시도 뒤 올린다
   refreshKey: { type: Number, default: 0 },
 })
-const emit = defineEmits(['retried'])
+// refreshed: 자동으로 다시 조회한 이력. 관제 화면이 위쪽 해제 결과의 상태를 함께 맞춘다
+const emit = defineEmits(['retried', 'refreshed'])
 
 const toast = useToastStore()
 const items = ref([])
@@ -24,6 +28,8 @@ const loading = ref(false)
 const failed = ref(false)
 const retrying = ref(null)
 let seq = 0
+let refreshTimer = null
+let refreshing = false
 
 async function load(reset) {
   const next = reset ? 0 : page.value + 1
@@ -46,6 +52,36 @@ async function load(reset) {
     if (mine === seq) loading.value = false
   }
 }
+
+// 펼친 쪽수만큼 조용히 다시 조회한다. 실패하면 보던 목록을 그대로 두고 다음 차례에 다시 한다
+async function refresh() {
+  if (refreshing || loading.value || retrying.value != null) return
+  const mine = seq
+  refreshing = true
+  try {
+    const pages = await Promise.all(
+      Array.from({ length: page.value + 1 }, (_, p) =>
+        listReleases({ page: p, size: PAGE_SIZE, purgeStatus: status.value || null }, { suppressToast: true }),
+      ),
+    )
+    if (mine !== seq || retrying.value != null) return
+    failed.value = false
+    items.value = pages.flatMap((res) => res?.items ?? [])
+    total.value = pages[0]?.total ?? items.value.length
+    emit('refreshed', items.value)
+  } catch {
+    // 다음 차례에 다시 조회한다
+  } finally {
+    refreshing = false
+  }
+}
+
+function stopRefresh() {
+  clearInterval(refreshTimer)
+  refreshTimer = null
+}
+
+const hasMoving = computed(() => items.value.some((item) => MOVING_STATUSES.includes(item.purgeStatus)))
 
 async function onRetry(item) {
   retrying.value = item.releaseId
@@ -95,7 +131,15 @@ watch(
   () => props.refreshKey,
   () => load(true),
 )
+watch(hasMoving, (moving) => {
+  stopRefresh()
+  if (moving) refreshTimer = setInterval(refresh, REFRESH_MS)
+})
 onMounted(() => load(true))
+onUnmounted(() => {
+  seq++
+  stopRefresh()
+})
 </script>
 
 <template>
