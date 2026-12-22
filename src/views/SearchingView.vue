@@ -82,7 +82,7 @@ const mapCenter = computed(() => {
   const lastSeg = search.segments[search.segments.length - 1]
   const lastPt = lastSeg?.[lastSeg.length - 1]
   if (lastPt) return { lat: lastPt.lat, lng: lastPt.lng }
-  if (search.alertSummary?.lastSeenLat && search.alertSummary?.lastSeenLng) {
+  if (search.alertSummary?.lastSeenLat != null && search.alertSummary?.lastSeenLng != null) {
     return { lat: search.alertSummary.lastSeenLat, lng: search.alertSummary.lastSeenLng }
   }
   return { lat: 37.5006, lng: 127.0364 }
@@ -90,7 +90,7 @@ const mapCenter = computed(() => {
 
 const mapMarkers = computed(() => {
   const list = []
-  if (search.alertSummary?.lastSeenLat && search.alertSummary?.lastSeenLng) {
+  if (search.alertSummary?.lastSeenLat != null && search.alertSummary?.lastSeenLng != null) {
     list.push({
       lat: search.alertSummary.lastSeenLat,
       lng: search.alertSummary.lastSeenLng,

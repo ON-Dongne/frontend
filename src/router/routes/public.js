@@ -3,17 +3,23 @@ import SoloLayout from '@/layouts/SoloLayout.vue'
 // B 소유: 공개, 인증 콜백, 권한 안내 라우트
 export const publicRoutes = [
   {
-    path: '/',
+    path: '/auth/kakao/callback',
     component: SoloLayout,
     children: [
       {
-        path: 'auth/kakao/callback',
+        path: '',
         name: 'kakao-callback',
         component: () => import('@/views/KakaoCallbackView.vue'),
         meta: { hideSearchToast: true },
       },
+    ],
+  },
+  {
+    path: '/forbidden',
+    component: SoloLayout,
+    children: [
       {
-        path: 'forbidden',
+        path: '',
         name: 'forbidden',
         component: () => import('@/views/ForbiddenView.vue'),
         meta: { hideSearchToast: true },
