@@ -203,7 +203,7 @@ const miniMapMarkers = computed(() =>
       </div>
     </section>
 
-    <Figure3D :appearance="alert.appearance" />
+    <Figure3D :key="alert.alertId" :appearance="alert.appearance" :age="person?.age ?? null" />
     <AppearanceChips :appearance="alert.appearance" />
 
     <!-- 원문은 접지 않는다. 추출이 실패하면 테두리로 강조한다 (FR-010) -->
