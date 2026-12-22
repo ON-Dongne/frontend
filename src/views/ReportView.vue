@@ -5,6 +5,7 @@ import { createReport } from '@/api/reports'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { clockTime } from '@/utils/format'
 import AppButton from '@/components/common/AppButton.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -28,26 +29,28 @@ async function send() {
     return
   }
   sending.value = true
-  await createReport(route.params.id, {
-    ...coords.value,
-    seenAt: seenAt.toISOString(),
-    description: text.value,
-    photoUrl: null,
-  })
-  sending.value = false
-  error.value = false
-  msg.value = '제보가 접수됐어요. 관리자와 경찰에 전달돼요.'
-  text.value = ''
-  photoName.value = ''
+  try {
+    await createReport(route.params.id, {
+      ...coords.value,
+      seenAt: seenAt.toISOString(),
+      description: text.value,
+      photoUrl: null,
+    })
+    error.value = false
+    msg.value = '제보가 접수됐어요. 관리자와 경찰에 전달돼요.'
+    text.value = ''
+    photoName.value = ''
+  } catch (err) {
+    error.value = true
+    msg.value = err?.message || '제보 전송에 실패했습니다. 다시 시도해 주세요.'
+  } finally {
+    sending.value = false
+  }
 }
 </script>
 
 <template>
-  <div class="bar">
-    <button class="back" @click="router.back()">← 뒤로</button>
-    <b>제보하기</b>
-    <span style="width: 44px"></span>
-  </div>
+  <PageHeader title="제보하기" show-back @back="router.back()" />
 
   <label class="up">
     {{ photoName || '사진 추가 (선택)' }}
@@ -71,13 +74,16 @@ async function send() {
   <p class="msg" :class="error ? 'err' : 'ok'" aria-live="polite">{{ msg }}</p>
 
   <AppButton variant="on" :disabled="sending" @click="send">제보 보내기</AppButton>
-  <p class="sub mt">급한 상황이면 <a href="tel:112">112</a>에 바로 신고하세요.</p>
+  <p class="sub mt">급한 상황이면 <a href="tel:112" class="call-link">112</a>에 바로 신고하세요.</p>
 </template>
 
 <style scoped>
 .up {
-  display: block;
-  padding: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: 24px 16px;
   border: 1.5px dashed var(--line);
   border-radius: var(--radius);
   text-align: center;
@@ -114,7 +120,7 @@ textarea:focus {
 .ok {
   color: var(--ok);
 }
-a {
+.call-link {
   color: var(--danger);
   font-weight: 700;
 }

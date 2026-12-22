@@ -81,7 +81,7 @@ async function handleDemoLogin(role) {
     </p>
 
     <div v-if="user.authConfig.demoLoginEnabled" class="demo-box">
-      <span class="demo-label">시연·시험용 로그인</span>
+      <span class="demo-label">시연 및 시험용 로그인</span>
       <div class="demo-actions">
         <button type="button" class="demo-btn" :disabled="submitting" @click="handleDemoLogin('USER')">
           시민

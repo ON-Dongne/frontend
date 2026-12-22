@@ -10,6 +10,8 @@ import KakaoMap from '@/components/common/KakaoMap.vue'
 import SearchPathLayer from '@/components/search/SearchPathLayer.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import AppTag from '@/components/common/AppTag.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,9 +20,12 @@ const search = useSearchStore()
 const tracker = useSearchTracker()
 
 const loading = ref(true)
-const syncError = ref(false)
 const releasedNotice = ref(false)
+const endedNotice = ref(false)
+const syncError = ref('')
 const otherActiveAlertId = ref(null)
+const finishing = ref(false)
+const finishError = ref('')
 // 카카오 지도 객체를 반응형 프록시로 감싸면 SDK 내부 쓰기가 감시를 다시 깨운다. 얕게 두고 원본으로 넘긴다
 const mapCtx = shallowRef({ map: null, kakao: null })
 
@@ -38,10 +43,17 @@ const signalNotice = computed(() => {
   }
   return 'GPS 신호를 받지 못하고 있습니다. 신호가 돌아오면 기록을 이어 갑니다.'
 })
+
 const nowMs = ref(Date.now())
 let tickId = null
 
 const targetAlertId = computed(() => Number(route.params.id))
+
+const matchingPendingFinish = computed(() => {
+  const pf = search.pendingFinish
+  if (!pf || Number(pf.alertId) !== targetAlertId.value) return null
+  return pf
+})
 
 const elapsedLabel = computed(() => {
   const startedAt = search.session?.startedAt
@@ -58,12 +70,19 @@ const distanceValue = computed(() => {
   return { num: String(m), unit: 'm' }
 })
 
+const headerTitle = computed(() => {
+  if (search.alertSummary) {
+    return `${personLabel(search.alertSummary.missingPerson)} 수색 중`
+  }
+  return `경보 #${targetAlertId.value} 수색 중`
+})
+
 const mapCenter = computed(() => {
   if (search.currentCoords) return search.currentCoords
   const lastSeg = search.segments[search.segments.length - 1]
   const lastPt = lastSeg?.[lastSeg.length - 1]
   if (lastPt) return { lat: lastPt.lat, lng: lastPt.lng }
-  if (search.alertSummary?.lastSeenLat && search.alertSummary?.lastSeenLng) {
+  if (search.alertSummary?.lastSeenLat != null && search.alertSummary?.lastSeenLng != null) {
     return { lat: search.alertSummary.lastSeenLat, lng: search.alertSummary.lastSeenLng }
   }
   return { lat: 37.5006, lng: 127.0364 }
@@ -71,7 +90,7 @@ const mapCenter = computed(() => {
 
 const mapMarkers = computed(() => {
   const list = []
-  if (search.alertSummary?.lastSeenLat && search.alertSummary?.lastSeenLng) {
+  if (search.alertSummary?.lastSeenLat != null && search.alertSummary?.lastSeenLng != null) {
     list.push({
       lat: search.alertSummary.lastSeenLat,
       lng: search.alertSummary.lastSeenLng,
@@ -106,40 +125,153 @@ const svgSegments = computed(() => {
   )
 })
 
-async function syncSearchingView() {
-  loading.value = true
-  syncError.value = false
-  releasedNotice.value = false
-  otherActiveAlertId.value = null
+async function runFinishRequest(sessionId, alertId, points) {
+  finishing.value = true
+  finishError.value = ''
   try {
-    await user.restoreAuth()
-    if (!user.isAuthenticated && user.authPendingOffline) {
-      syncError.value = true
+    const res = await tracker.submitFinish(sessionId, points)
+    if (search.releasedAlertIds.has(alertId)) {
+      search.handleAlertReleased(alertId)
+      releasedNotice.value = true
       return
     }
+    search.completeFinish(sessionId, res)
+    await router.replace({ name: 'status', query: { alertId: String(alertId) } })
+  } catch (err) {
+    if (err?.code === 'ABORTED') {
+      if (search.releasedAlertIds.has(alertId)) {
+        releasedNotice.value = true
+      }
+      return
+    }
+    if (err?.code === 'ALERT_RELEASED' || err?.code === 'ALERT_NOT_FOUND') {
+      search.handleAlertReleased(alertId)
+      releasedNotice.value = true
+      return
+    }
+    if (err?.code === 'SESSION_ENDED') {
+      search.completeFinish(sessionId, null)
+      endedNotice.value = true
+      return
+    }
+    // 통신 오류 또는 5xx: 추적을 재개하지 않고 미전송 잔여 묶음으로 재저장 대기 상태 유지 (FR-020)
+    const nextPoints = Array.isArray(err?.remainingPoints) ? err.remainingPoints : points
+    search.setPendingFinish({ sessionId, alertId, points: nextPoints })
+    finishError.value = err?.message || '연결 상태가 좋지 않아 기록을 저장하지 못했습니다.'
+  } finally {
+    finishing.value = false
+  }
+}
 
-    const alert = await getAlert(targetAlertId.value)
-    if (!alert || alert.status !== 'ACTIVE') {
-      search.handleAlertReleased(targetAlertId.value)
+async function handleFinish() {
+  if (finishing.value || !search.session) return
+  const sessionId = Number(search.session.sessionId)
+  const alertId = targetAlertId.value
+  const remainingPoints = tracker.drainForFinish(sessionId)
+  search.clearLiveState()
+  search.setPendingFinish({ sessionId, alertId, points: remainingPoints })
+  await runFinishRequest(sessionId, alertId, remainingPoints)
+}
+
+async function handleRetryFinish() {
+  if (finishing.value || !matchingPendingFinish.value) return
+  const { sessionId, alertId, points } = matchingPendingFinish.value
+  if (search.releasedAlertIds.has(Number(alertId))) {
+    search.handleAlertReleased(alertId)
+    releasedNotice.value = true
+    return
+  }
+  await runFinishRequest(sessionId, alertId, points)
+}
+
+async function syncSearchingView() {
+  loading.value = true
+  releasedNotice.value = false
+  endedNotice.value = false
+  syncError.value = ''
+  otherActiveAlertId.value = null
+  finishError.value = ''
+  const alertId = targetAlertId.value
+  try {
+    await user.restoreAuth()
+    if (search.releasedAlertIds.has(alertId)) {
+      search.handleAlertReleased(alertId)
       releasedNotice.value = true
       return
     }
 
-    const active = await search.restoreActiveSession()
-    if (!active) {
-      await router.replace({ name: 'alert-detail', params: { id: targetAlertId.value } })
+    // 경보 조회 전에 오프라인 재저장 대기 상태를 확인해 통신 단절에서도 재저장 화면을 잃지 않는다
+    let alert = null
+    let alertFetchFailed = false
+    if (!user.isAuthenticated && user.authPendingOffline) {
+      alertFetchFailed = true
+      syncError.value = '통신이 돌아오면 자동으로 다시 동기화합니다.'
+    } else {
+      try {
+        alert = await getAlert(alertId)
+      } catch (err) {
+        alertFetchFailed = true
+        syncError.value = err?.message || '경보 상태를 확인하지 못했습니다.'
+      }
+    }
+
+    if (search.releasedAlertIds.has(alertId)) {
+      search.handleAlertReleased(alertId)
+      releasedNotice.value = true
       return
     }
 
-    if (Number(active.alertId) !== targetAlertId.value) {
+    if (!alertFetchFailed && (!alert || alert.status !== 'ACTIVE')) {
+      search.handleAlertReleased(alertId)
+      releasedNotice.value = true
+      return
+    }
+
+    // 종료 저장 실패 재시도 상태가 있으면 위치 감시를 재개하지 않고 바로 재저장 화면 표시
+    const hydratedPending = await search.cleanupStalePendingFinish()
+    if (search.releasedAlertIds.has(alertId)) {
+      search.handleAlertReleased(alertId)
+      releasedNotice.value = true
+      return
+    }
+    const pendingForThis =
+      hydratedPending && Number(hydratedPending.alertId) === alertId
+        ? hydratedPending
+        : matchingPendingFinish.value
+    if (pendingForThis) {
+      await tracker.stop()
+      search.clearLiveState()
+      search.setPendingFinish(pendingForThis)
+      return
+    }
+
+    if (alertFetchFailed) {
+      return
+    }
+
+    const active = await search.restoreActiveSession()
+    if (search.releasedAlertIds.has(alertId)) {
+      search.handleAlertReleased(alertId)
+      releasedNotice.value = true
+      return
+    }
+    if (!active) {
+      if (matchingPendingFinish.value) {
+        return
+      }
+      await router.replace({ name: 'alert-detail', params: { id: alertId } })
+      return
+    }
+
+    if (Number(active.alertId) !== alertId) {
       otherActiveAlertId.value = Number(active.alertId)
       return
     }
 
     search.applyServerSession(active, alert)
     await tracker.ensureTracking(active, alert)
-  } catch {
-    syncError.value = true
+  } catch (err) {
+    syncError.value = err?.message || '수색 정보를 불러오지 못했습니다.'
   } finally {
     loading.value = false
   }
@@ -162,6 +294,15 @@ watch(
   },
 )
 watch(
+  () => search.releasedAlertIds,
+  (releasedSet) => {
+    if (!loading.value && releasedSet?.has(targetAlertId.value)) {
+      releasedNotice.value = true
+      finishError.value = ''
+    }
+  },
+)
+watch(
   () => search.isSearching,
   (active) => {
     if (!active && !loading.value && search.releasedAlertIds.has(targetAlertId.value)) {
@@ -176,41 +317,98 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <p v-if="loading" class="sub">수색 세션을 불러오는 중…</p>
+  <StatePanel v-if="loading" variant="loading" title="수색 세션을 불러오는 중…" />
 
-  <section v-else-if="syncError" class="card">
-    <h1 class="ttl">수색 정보를 불러오지 못했습니다</h1>
-    <p class="sub">통신이 돌아오면 자동으로 다시 동기화합니다.</p>
-    <AppButton variant="on" class="mt" @click="syncSearchingView">다시 시도</AppButton>
-  </section>
-
-  <section v-else-if="releasedNotice" class="card">
-    <h1 class="ttl">해당 경보가 종료되었습니다</h1>
-    <p class="sub">경보가 해제되어 수색과 위치 기록을 즉시 멈추고 임시 데이터를 비웠습니다.</p>
-    <AppButton variant="on" class="mt" @click="router.replace({ name: 'home' })">
+  <StatePanel
+    v-else-if="releasedNotice"
+    variant="notice"
+    heading-tag="h1"
+    title="해당 경보가 종료되었습니다"
+    description="경보가 해제되어 수색과 위치 기록을 즉시 멈추고 임시 데이터를 비웠습니다."
+  >
+    <AppButton variant="on" @click="router.replace({ name: 'home' })">
       홈으로 돌아가기
     </AppButton>
-  </section>
+  </StatePanel>
 
-  <section v-else-if="otherActiveAlertId != null" class="card">
-    <h1 class="ttl">이미 다른 경보를 수색 중입니다</h1>
-    <p class="sub">동시에 한 경보만 수색할 수 있습니다. 진행 중인 수색 화면으로 이동해 주세요.</p>
+  <StatePanel
+    v-else-if="endedNotice"
+    variant="notice"
+    heading-tag="h1"
+    title="이미 종료된 수색입니다"
+    description="수색 현황에서 전체 진행 상황을 확인할 수 있습니다."
+  >
+    <AppButton variant="on" @click="router.replace({ name: 'status', query: { alertId: String(targetAlertId) } })">
+      수색 현황으로 이동
+    </AppButton>
+  </StatePanel>
+
+  <StatePanel
+    v-else-if="finishing"
+    variant="loading"
+    heading-tag="h1"
+    title="수색 기록을 저장하는 중…"
+    description="위치 기록을 멈추고 서버에 마지막 기록을 반영하고 있습니다."
+  />
+
+  <StatePanel
+    v-else-if="matchingPendingFinish"
+    variant="error"
+    heading-tag="h1"
+    title="수색 기록을 저장하지 못했어요"
+    :description="
+      finishError ||
+      '위치 수집은 이미 멈췄습니다. 네트워크 연결이 돌아오면 다시 저장해 주세요.'
+    "
+  >
+    <AppButton variant="on" :disabled="finishing" @click="handleRetryFinish">
+      다시 저장
+    </AppButton>
+    <AppButton variant="ghost" @click="router.replace({ name: 'status' })">
+      수색 현황 보기
+    </AppButton>
+  </StatePanel>
+
+  <StatePanel
+    v-else-if="otherActiveAlertId != null"
+    variant="notice"
+    heading-tag="h1"
+    title="이미 다른 경보를 수색 중입니다"
+    description="동시에 한 경보만 수색할 수 있습니다. 진행 중인 수색 화면으로 이동해 주세요."
+  >
     <AppButton
       variant="on"
-      class="mt"
       @click="router.replace({ name: 'searching', params: { id: otherActiveAlertId } })"
     >
       진행 중인 수색(#{{ otherActiveAlertId }})으로 이동
     </AppButton>
-  </section>
+  </StatePanel>
+
+  <StatePanel
+    v-else-if="syncError"
+    variant="error"
+    heading-tag="h1"
+    title="수색 정보를 불러오지 못했어요"
+    :description="syncError"
+  >
+    <AppButton variant="on" @click="syncSearchingView">다시 시도</AppButton>
+    <AppButton variant="ghost" @click="router.replace({ name: 'home' })">
+      홈으로 돌아가기
+    </AppButton>
+  </StatePanel>
 
   <template v-else-if="search.session">
-    <div class="bar">
-      <b>{{ search.alertSummary ? personLabel(search.alertSummary.missingPerson) : `경보 #${targetAlertId}` }} 수색 중</b>
-      <AppTag v-if="search.signalIssue">{{ search.signalIssue.reason === 'DENIED' ? '위치 꺼짐' : '신호 확인 중' }}</AppTag>
-      <AppTag v-else tone="ok">기록 중</AppTag>
-    </div>
-    <p class="sub addr">{{ search.alertSummary?.lastSeenAddr || '현장 주변 수색 진행 중' }}</p>
+    <PageHeader
+      :title="headerTitle"
+      :subtitle="search.alertSummary?.lastSeenAddr || '현장 주변 수색 진행 중'"
+    >
+      <template #right>
+        <AppTag v-if="search.signalIssue">
+          {{ search.signalIssue.reason === 'DENIED' ? '위치 꺼짐' : '신호 확인 중' }}
+        </AppTag>
+        <AppTag v-else tone="ok">기록 중</AppTag>
+      </template>
+    </PageHeader>
 
     <div class="stats">
       <div>
@@ -233,7 +431,7 @@ onBeforeUnmount(() => {
       :level="4"
       :height="240"
       :markers="mapMarkers"
-      :label="`유효 구간 ${search.segments.length}개 · 기록 ${search.session.validPointCount}점`"
+      :label="`유효 구간 ${search.segments.length}개, 기록 ${search.session.validPointCount}점`"
       @ready="onMapReady"
     >
       <template #layers>
@@ -261,18 +459,19 @@ onBeforeUnmount(() => {
         비슷한 사람 제보하기
       </AppButton>
     </div>
-    <!-- 수색 종료 버튼은 서버 종료 API(T040)와 함께 002 US3(T041)에서 붙인다 -->
+
+    <AppButton variant="ghost" class="finish-btn" :disabled="finishing" @click="handleFinish">
+      수색 종료
+    </AppButton>
   </template>
 </template>
 
 <style scoped>
-.addr {
-  margin-top: -8px;
-}
 .stats {
   display: flex;
-  gap: 24px;
-  margin: 6px 0 12px;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin: 4px 0 12px;
 }
 .stats small {
   font-size: 18px;
@@ -285,5 +484,8 @@ onBeforeUnmount(() => {
   color: var(--go);
   font-size: 13px;
   font-weight: 600;
+}
+.finish-btn {
+  border: 1px solid var(--line);
 }
 </style>
