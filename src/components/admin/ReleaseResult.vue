@@ -10,7 +10,7 @@ const props = defineProps({
   // 해제 API 응답(contracts/admin-release.md 1장)
   result: { type: Object, required: true },
 })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'retried'])
 
 const toast = useToastStore()
 const items = ref([])
@@ -31,6 +31,7 @@ async function onRetry(item) {
   try {
     const next = await retryRelease(item.releaseId)
     items.value = items.value.map((i) => (i.releaseId === next.releaseId ? next : i))
+    emit('retried', next)
     toast.show(`경보 #${next.alertId} ${purgeText(next)}`, next.purgeStatus === 'RETRY_NEEDED' ? 'error' : 'info')
   } catch {
     // 공통 요청 함수가 토스트를 띄운다

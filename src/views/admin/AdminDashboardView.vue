@@ -21,6 +21,7 @@ import HiddenAlertList from '@/components/admin/HiddenAlertList.vue'
 import IncidentLinkPanel from '@/components/admin/IncidentLinkPanel.vue'
 import ReleaseButton from '@/components/admin/ReleaseButton.vue'
 import ReleaseResult from '@/components/admin/ReleaseResult.vue'
+import ReleaseHistoryPanel from '@/components/admin/ReleaseHistoryPanel.vue'
 
 // 003 S-08: KPI·동기화 상태·경보 목록을 30초마다 다시 불러온다(research 7절). 제보·밀집도 실시간은 004 연결이 맡는다
 const REFRESH_MS = 30000
@@ -32,6 +33,8 @@ const alerts = ref([])
 const selectedAlertId = ref(null)
 // 005 마지막 해제 결과. 해제된 경보는 목록에서 빠지므로 결과와 다시 시도 버튼은 여기 남긴다
 const lastRelease = ref(null)
+// 005 해제 이력 패널을 다시 불러오게 하는 값. 해제나 다시 시도 뒤 올린다
+const releaseHistoryKey = ref(0)
 const metrics = ref({ activeSearchers: 0, unhandledReports: 0, isMock: false })
 const dashboard = ref(null)
 const activeTab = ref('pending')
@@ -67,6 +70,7 @@ const TABS = computed(() => [
   { key: 'hidden', label: '확인 필요', count: hiddenAlerts.value.length },
   { key: 'incident', label: '사건 연결', count: null },
   { key: 'reports', label: '제보 피드', count: metrics.value.unhandledReports },
+  { key: 'releases', label: '해제 이력', count: null },
 ])
 
 const isSelectedTest = computed(() =>
@@ -250,6 +254,8 @@ const {
         densityCells.value = []
         selectedReportId.value = null
       }
+      // 해제 통지가 해제 응답보다 먼저 오면 해제 버튼이 목록과 함께 사라져 released를 못 보낼 수 있다. 이력은 통지로도 다시 불러온다
+      releaseHistoryKey.value++
       resyncAll()
     }
   },
@@ -294,7 +300,23 @@ async function onAdminChanged() {
 
 async function onReleased(res) {
   lastRelease.value = res ?? null
+  releaseHistoryKey.value++
   await onAdminChanged()
+}
+
+// 결과 표시에서 다시 시도하면 이력을, 이력에서 다시 시도하면 결과 표시의 같은 해제를 맞춘다
+function onReleaseRetried(item, fromHistory = false) {
+  if (fromHistory) {
+    const releases = lastRelease.value?.releases
+    if (releases?.some((r) => r.releaseId === item.releaseId)) {
+      lastRelease.value = {
+        ...lastRelease.value,
+        releases: releases.map((r) => (r.releaseId === item.releaseId ? item : r)),
+      }
+    }
+  } else {
+    releaseHistoryKey.value++
+  }
 }
 
 async function onInjectSynthetic() {
@@ -405,7 +427,12 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <ReleaseResult v-if="lastRelease" :result="lastRelease" @close="lastRelease = null" />
+    <ReleaseResult
+      v-if="lastRelease"
+      :result="lastRelease"
+      @close="lastRelease = null"
+      @retried="onReleaseRetried"
+    />
 
     <KpiRow :dashboard="dashboard" :metrics="metrics" />
     <div class="main-grid">
@@ -492,6 +519,11 @@ onBeforeUnmount(() => {
           @released="onReleased"
         />
         <IncidentLinkPanel v-else-if="activeTab === 'incident'" :alerts="collectedAlerts" @changed="onAdminChanged" />
+        <ReleaseHistoryPanel
+          v-else-if="activeTab === 'releases'"
+          :refresh-key="releaseHistoryKey"
+          @retried="(item) => onReleaseRetried(item, true)"
+        />
         <AdminReportFeed
           v-else
           :alert-id="selectedAlertId != null ? Number(selectedAlertId) : null"
