@@ -2,17 +2,26 @@ name: Production CD (EC2)
 
 on:
   workflow_dispatch:
-  push:
+  workflow_run:
+    workflows: ["Frontend CI"]
+    types: [completed]
     branches: [master]
 
-concurrency:
-  group: ondongne-frontend-cd-dispatch
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
   dispatch-deploy:
     name: Dispatch Deploy to ON-Dongne/backend
-    if: github.event_name == 'workflow_dispatch' || vars.CD_ENABLED == 'true'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       vars.CD_ENABLED == 'true')
+    concurrency:
+      group: ondongne-frontend-cd-dispatch
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Check dispatch token configuration
@@ -44,7 +53,7 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         env:
           DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
-          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           SOURCE_REF: ${{ github.ref }}
           SOURCE_EVENT: ${{ github.event_name }}
           SOURCE_ACTOR: ${{ github.actor }}
