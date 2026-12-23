@@ -87,10 +87,11 @@ async function onWorkerMessage({ data }) {
 function onVisible() {
   if (!document.hidden) syncOnOpen()
 }
-// 어느 화면에서든 해제를 알게 되면 떠 있던 그 경보의 알림도 닫는다
-search.$onAction(({ name, args }) => {
-  if (name === 'handleAlertReleased') closeAlert(args[0]).catch(() => {})
-})
+// 어느 화면에서든 해제를 알게 되면 떠 있던 그 경보의 알림도 닫는다. $onAction은 스토어 안에서 부른 것을 놓친다
+watch(
+  () => search.releasedAlertIds,
+  (ids) => ids.forEach((id) => closeAlert(id).catch(() => {})),
+)
 
 onMounted(async () => {
   configureClientHooks({
