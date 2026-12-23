@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import RootLink from '@/components/common/RootLink.vue'
 
 const router = useRouter()
 const user = useUserStore()
@@ -30,7 +31,7 @@ async function handleLogout() {
         </nav>
       </div>
       <div class="head-right">
-        <RouterLink :to="{ name: 'home' }" class="util-link">시민 화면</RouterLink>
+        <RootLink :to="{ name: 'home' }" class="util-link">시민 화면</RootLink>
         <span class="nick">{{ user.me?.nickname || '관리자' }}</span>
         <button type="button" class="logout-btn" @click="handleLogout">로그아웃</button>
       </div>

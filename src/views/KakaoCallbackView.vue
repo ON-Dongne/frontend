@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { loginKakao } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { clearPendingAction } from '@/utils/pendingAction'
+import { goRoot } from '@/utils/navigation'
 import AppButton from '@/components/common/AppButton.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 
@@ -41,7 +42,7 @@ onMounted(async () => {
     title="로그인을 마치지 못했어요"
     :description="errorMessage"
   >
-    <AppButton variant="on" @click="router.replace({ name: 'home' })">
+    <AppButton variant="on" @click="goRoot(router, { name: 'home' })">
       홈으로 돌아가기
     </AppButton>
   </StatePanel>

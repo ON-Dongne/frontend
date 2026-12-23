@@ -9,6 +9,7 @@ import { useUserStore } from '@/stores/user'
 import { useSearchStore } from '@/stores/search'
 import { useToastStore } from '@/stores/toast'
 import { savePendingAction } from '@/utils/pendingAction'
+import { openScreen } from '@/utils/navigation'
 import AppButton from '@/components/common/AppButton.vue'
 import LocationPermissionSheet from '@/components/search/LocationPermissionSheet.vue'
 
@@ -51,7 +52,7 @@ const activeOtherAlertId = computed(() => {
 async function handleJoin() {
   if (busy.value) return
   if (isSearchingThis.value) {
-    await router.push({ name: 'searching', params: { id: numericAlertId.value } })
+    await openScreen(router, { name: 'searching', params: { id: numericAlertId.value } })
     return
   }
 
@@ -101,7 +102,7 @@ async function handleJoin() {
 
     const sessionData = await startOrResumeSearch(numericAlertId.value)
     await tracker.startSessionTracking(sessionData, latest, loc.point)
-    await router.push({ name: 'searching', params: { id: numericAlertId.value } })
+    await openScreen(router, { name: 'searching', params: { id: numericAlertId.value } })
   } catch (err) {
     if (err?.code === 'ALREADY_SEARCHING') {
       const active = await search.restoreActiveSession()
@@ -166,7 +167,7 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
       <p class="conflict-msg">이미 다른 경보를 수색 중입니다. (경보 #{{ activeOtherAlertId }})</p>
       <AppButton
         variant="ghost"
-        @click="router.push({ name: 'searching', params: { id: activeOtherAlertId } })"
+        @click="openScreen(router, { name: 'searching', params: { id: activeOtherAlertId } })"
       >
         진행 중인 수색으로 이동
       </AppButton>

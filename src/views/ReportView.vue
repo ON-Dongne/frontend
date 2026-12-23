@@ -7,6 +7,7 @@ import { requestPermissionAndLocate } from '@/composables/useGeolocation'
 import { useSearchStore } from '@/stores/search'
 import { addressOf } from '@/utils/kakaoMap'
 import { clockTime, outfitTexts } from '@/utils/format'
+import { closeTo, goRoot, previousPath } from '@/utils/navigation'
 import { lastSeenCaption } from '@/utils/coordPrecision'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import AppButton from '@/components/common/AppButton.vue'
@@ -103,7 +104,12 @@ const isSearchingThis = computed(
 )
 function leave() {
   const name = isSearchingThis.value ? 'searching' : 'alert-detail'
-  router.replace({ name, params: { id: alertId.value } })
+  closeTo(router, { name, params: { id: alertId.value } })
+}
+// 로그인하고 바로 들어왔으면 앞이 이 경보 화면이 아니다. 그때는 경보로 보낸다
+function back() {
+  if (previousPath()?.startsWith(`/alerts/${alertId.value}`)) router.back()
+  else leave()
 }
 
 async function updateAddress(point) {
@@ -271,7 +277,7 @@ onMounted(loadInitial)
 </script>
 
 <template>
-  <PageHeader v-if="!sent || releasedNotice" title="비슷한 사람 제보하기" show-back @back="router.back()" />
+  <PageHeader v-if="!sent || releasedNotice" title="비슷한 사람 제보하기" show-back @back="back" />
 
   <StatePanel v-if="alertLoading" variant="loading" title="제보 화면을 준비하고 있어요" />
 
@@ -282,7 +288,7 @@ onMounted(loadInitial)
     title="종료된 경보입니다"
     description="경보가 해제되어 목격 제보를 더 이상 받지 않습니다."
   >
-    <AppButton variant="on" @click="router.replace({ name: 'home' })">
+    <AppButton variant="on" @click="goRoot(router, { name: 'home' })">
       홈으로 돌아가기
     </AppButton>
   </StatePanel>

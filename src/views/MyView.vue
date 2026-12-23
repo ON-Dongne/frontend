@@ -7,6 +7,7 @@ import { useUserStore } from '@/stores/user'
 import { useSearchStore } from '@/stores/search'
 import { monthDay, clockTime, personLabel, durationText, metersText } from '@/utils/format'
 import { savePendingAction } from '@/utils/pendingAction'
+import { goRoot } from '@/utils/navigation'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import MySkeleton from '@/components/skeleton/MySkeleton.vue'
@@ -143,7 +144,7 @@ watch(
       </ul>
     </div>
     <AppButton variant="on" @click="loginHere">로그인하기</AppButton>
-    <AppButton variant="ghost" @click="router.push({ name: 'home' })">주변 경보 보기</AppButton>
+    <AppButton variant="ghost" @click="goRoot(router, { name: 'home' })">주변 경보 보기</AppButton>
   </section>
 
   <MySkeleton v-else-if="loading" />
@@ -200,7 +201,7 @@ watch(
       </li>
     </ul>
 
-    <AppButton variant="on" @click="router.push({ name: 'home' })">가까운 경보 보기</AppButton>
+    <AppButton variant="on" @click="goRoot(router, { name: 'home' })">가까운 경보 보기</AppButton>
   </template>
 
   <button v-if="!guest" type="button" class="back logout" @click="logout">로그아웃</button>

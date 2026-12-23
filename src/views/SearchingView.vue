@@ -8,6 +8,7 @@ import { useUserStore } from '@/stores/user'
 import { useSearchTracker } from '@/composables/useSearchTracker'
 import { useRealtime } from '@/composables/useRealtime'
 import { nameText, durationText, metersText } from '@/utils/format'
+import { closeTo, goBack, goRoot, openScreen } from '@/utils/navigation'
 import { lastSeenCaption } from '@/utils/coordPrecision'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import SearchPathLayer from '@/components/search/SearchPathLayer.vue'
@@ -225,7 +226,7 @@ async function runFinishRequest(sessionId, alertId, points) {
     }
     realtime.stop()
     search.completeFinish(sessionId, res)
-    await router.replace({ name: 'status', query: { alertId: String(alertId) } })
+    await goRoot(router, { name: 'status', query: { alertId: String(alertId) } })
   } catch (err) {
     if (err?.code === 'ABORTED') {
       if (search.releasedAlertIds.has(alertId)) {
@@ -345,7 +346,7 @@ async function syncSearchingView() {
       if (matchingPendingFinish.value) {
         return
       }
-      await router.replace({ name: 'alert-detail', params: { id: alertId } })
+      await closeTo(router, { name: 'alert-detail', params: { id: alertId } })
       return
     }
 
@@ -423,8 +424,8 @@ onBeforeUnmount(() => {
       <li><i aria-hidden="true">·</i>참여 시간과 거리만 마이에 남아요</li>
     </ul>
     <div class="actions">
-      <AppButton variant="on" @click="router.replace({ name: 'my' })">마이에서 확인하기</AppButton>
-      <AppButton variant="ghost" @click="router.replace({ name: 'home' })">홈으로</AppButton>
+      <AppButton variant="on" @click="goRoot(router, { name: 'my' })">마이에서 확인하기</AppButton>
+      <AppButton variant="ghost" @click="goRoot(router, { name: 'home' })">홈으로</AppButton>
     </div>
   </section>
 
@@ -435,7 +436,10 @@ onBeforeUnmount(() => {
     title="이미 종료된 수색입니다"
     description="수색 현황에서 전체 진행 상황을 확인할 수 있습니다."
   >
-    <AppButton variant="on" @click="router.replace({ name: 'status', query: { alertId: String(targetAlertId) } })">
+    <AppButton
+      variant="on"
+      @click="goRoot(router, { name: 'status', query: { alertId: String(targetAlertId) } })"
+    >
       수색 현황으로 이동
     </AppButton>
   </StatePanel>
@@ -461,7 +465,7 @@ onBeforeUnmount(() => {
     <AppButton variant="on" :disabled="finishing" @click="handleRetryFinish">
       다시 저장
     </AppButton>
-    <AppButton variant="ghost" @click="router.replace({ name: 'status' })">
+    <AppButton variant="ghost" @click="goRoot(router, { name: 'status' })">
       수색 현황 보기
     </AppButton>
   </StatePanel>
@@ -489,14 +493,14 @@ onBeforeUnmount(() => {
     :description="syncError"
   >
     <AppButton variant="on" @click="syncSearchingView">다시 시도</AppButton>
-    <AppButton variant="ghost" @click="router.replace({ name: 'home' })">
+    <AppButton variant="ghost" @click="goRoot(router, { name: 'home' })">
       홈으로 돌아가기
     </AppButton>
   </StatePanel>
 
   <template v-else-if="search.session">
     <header class="top">
-      <RouterLink :to="{ name: 'home' }" class="back">← 나가기</RouterLink>
+      <button type="button" class="back" @click="goBack(router, { name: 'home' })">← 나가기</button>
       <h1>{{ headerTitle }}</h1>
       <AppTag v-if="search.signalIssue">
         {{ search.signalIssue.reason === 'DENIED' ? '위치 꺼짐' : '신호 확인 중' }}
@@ -510,9 +514,13 @@ onBeforeUnmount(() => {
         <b>{{ outfitLine || '경보에 옷차림이 없어요' }}</b>
         <p v-if="bodyLine">{{ bodyLine }}</p>
       </div>
-      <RouterLink :to="{ name: 'alert-detail', params: { id: targetAlertId } }" class="link">
+      <button
+        type="button"
+        class="link"
+        @click="openScreen(router, { name: 'alert-detail', params: { id: targetAlertId } })"
+      >
         옷차림 보기
-      </RouterLink>
+      </button>
     </div>
 
     <p v-if="signalNotice" class="warn" role="status">{{ signalNotice }}</p>
@@ -632,6 +640,10 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
   color: var(--brand);
   font-weight: 700;
   text-decoration: none;
