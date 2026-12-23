@@ -22,7 +22,7 @@ const user = useUserStore()
 const search = useSearchStore()
 const toast = useToastStore()
 const tracker = useSearchTracker()
-const { sheet: pushSheet, syncOnOpen } = usePushAlerts()
+const { sheet: pushSheet, syncOnOpen, closeAlert } = usePushAlerts()
 
 let recovering = false
 let retryTimerId = null
@@ -83,6 +83,13 @@ async function onWorkerMessage({ data }) {
   await router.isReady()
   await openFromPush(router, data.alertId)
 }
+function onVisible() {
+  if (!document.hidden) syncOnOpen()
+}
+// 어느 화면에서든 해제를 알게 되면 떠 있던 그 경보의 알림도 닫는다
+search.$onAction(({ name, args }) => {
+  if (name === 'handleAlertReleased') closeAlert(args[0]).catch(() => {})
+})
 
 onMounted(async () => {
   configureClientHooks({
@@ -92,6 +99,7 @@ onMounted(async () => {
   window.addEventListener('ondongne:alert-released', onAlertReleasedEvent)
   window.addEventListener('online', recoverAuthAndSearch)
   navigator.serviceWorker?.addEventListener('message', onWorkerMessage)
+  document.addEventListener('visibilitychange', onVisible)
   syncOnOpen()
   await recoverAuthAndSearch()
 })
@@ -100,6 +108,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('ondongne:alert-released', onAlertReleasedEvent)
   window.removeEventListener('online', recoverAuthAndSearch)
   navigator.serviceWorker?.removeEventListener('message', onWorkerMessage)
+  document.removeEventListener('visibilitychange', onVisible)
   stopAuthRetryTimer()
 })
 </script>

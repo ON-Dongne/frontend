@@ -16,9 +16,9 @@ export class PushError extends Error {
 /**
  * state: { config, permission, saved, justOn }를 읽고 쓴다
  * device: 브라우저의 알림 기능 (utils/pushDevice.js)
- * api: { getConfig, save, status, off }
+ * api: { getConfig, save, status, off }, getAlert(id): 해제됐으면 null
  */
-export function createPushClient({ state, device, api, storage }) {
+export function createPushClient({ state, device, api, getAlert, storage }) {
   let opening = null
   let renewing = null // 앱을 열 때 다시 등록하는 일. 켜기와 바꾸기는 이것이 끝난 뒤에 한다
   let offs = 0 // 끈 횟수. 기다리는 사이에 껐는지 본다
@@ -54,8 +54,27 @@ export function createPushClient({ state, device, api, storage }) {
     }
   }
 
-  async function closeNotifications() {
-    for (const n of await device.notifications()) n.close()
+  async function closeNotifications(match = () => true) {
+    for (const n of await device.notifications()) if (match(n.data)) n.close()
+  }
+
+  // 해제 알림은 남긴다. 실종자 정보가 없고 아직 못 읽었을 수 있다
+  const aboutAlert = (alertId) => (data) =>
+    data.kind !== 'RELEASED' && Number(data.alertId) === Number(alertId)
+
+  /** 이 경보의 알림을 닫는다. 앱이 해제를 먼저 알았을 때 쓴다 */
+  const closeAlert = (alertId) => closeNotifications(aboutAlert(alertId))
+
+  /** 떠 있는 경보 알림 가운데 해제된 것을 닫는다. 확인하지 못하면 그대로 둔다 (FR-017a) */
+  async function closeReleased() {
+    const shown = (await device.notifications()).filter((n) => n.data.kind !== 'RELEASED')
+    const ids = [...new Set(shown.map((n) => Number(n.data.alertId)))]
+    await Promise.all(
+      ids.map(async (id) => {
+        const alert = await getAlert(id).catch(() => undefined)
+        if (alert === null) await closeAlert(id)
+      }),
+    )
   }
 
   async function loadConfig() {
@@ -144,6 +163,7 @@ export function createPushClient({ state, device, api, storage }) {
     state.permission = device.permission()
     state.saved ??= storage.get(SAVED)
     await loadConfig()
+    await closeReleased()
     if (state.saved && state.permission !== 'granted') {
       queueOff(state.saved.endpoint)
       setSaved(null)
@@ -185,5 +205,5 @@ export function createPushClient({ state, device, api, storage }) {
   /** 휴대폰 설정에서 막거나 푼 것을 다시 읽는다 */
   const refreshPermission = () => (state.permission = device.permission())
 
-  return { turnOn, change, turnOff, syncOnOpen, refreshPermission, remember }
+  return { turnOn, change, turnOff, syncOnOpen, closeAlert, refreshPermission, remember }
 }

@@ -20,6 +20,7 @@ function setup({ saved = null, permission = 'default', sub = null, server = {} }
     store,
     answer: 'granted',
     offline: false,
+    released: [],
     server,
     shown: [],
     next: 1,
@@ -57,6 +58,7 @@ function setup({ saved = null, permission = 'default', sub = null, server = {} }
       get: (k) => store.get(k) ?? null,
       set: (k, v) => (v == null ? store.delete(k) : store.set(k, v)),
     },
+    getAlert: net(async (id) => (env.released.includes(id) ? null : { alertId: id })),
     api: {
       getConfig: async () => env.state.config,
       save: net(async (body) => {
@@ -251,4 +253,26 @@ test('서버에 적힌 시연 휴대폰 표시를 가져온다', async () => {
   const env = setup({ saved: SAVED, permission: 'granted', sub: 'old', server })
   await env.client.syncOnOpen()
   assert.equal(env.state.saved.demoDevice, true)
+})
+
+test('앱을 열 때 해제된 경보의 알림만 닫고, 해제 알림과 확인 못 한 것은 둔다', async () => {
+  const env = setup()
+  env.show('ALERT', 1)
+  env.show('HIDDEN', 2)
+  env.show('ALERT', 3)
+  env.show('RELEASED', 4)
+  env.released = [1, 2, 4]
+  await env.client.syncOnOpen()
+  assert.deepEqual(
+    env.shown.map((n) => n.data.alertId),
+    [3, 4],
+  )
+  env.offline = true
+  await env.client.syncOnOpen()
+  assert.equal(env.shown.length, 2)
+  await env.client.closeAlert(3)
+  assert.deepEqual(
+    env.shown.map((n) => n.data.alertId),
+    [4],
+  )
 })
