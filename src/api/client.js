@@ -74,6 +74,7 @@ export async function request(
     timeoutMs = 10000,
     suppressToast = false,
     silentAuth = false,
+    auth = true, // false면 로그인 토큰을 붙이지 않는다 (007 알림 등록)
     mock,
     mockError,
   } = {},
@@ -91,7 +92,7 @@ export async function request(
   }
 
   const query = buildQuery(params)
-  const token = localStorage.getItem('accessToken')
+  const token = auth ? localStorage.getItem('accessToken') : null
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
   const requestHeaders = {
     ...(body !== undefined && !isFormData && { 'Content-Type': 'application/json' }),

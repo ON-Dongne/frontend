@@ -1,9 +1,15 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { VitePWA } from 'vite-plugin-pwa'
+
+// 알림을 받는 코드. 내용이 바뀌면 주소도 바뀌어 브라우저가 예전 파일을 쓰지 않는다 (007 research.md 3장)
+const pushSw = readFileSync(new URL('./public/push-sw.js', import.meta.url))
+const pushSwUrl = `/push-sw.js?v=${createHash('sha256').update(pushSw).digest('hex').slice(0, 8)}`
 
 export default defineConfig({
   plugins: [
@@ -49,6 +55,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//, /^\/ws\//],
         runtimeCaching: [],
+        importScripts: [pushSwUrl],
+        globIgnores: ['**/node_modules/**/*', 'push-sw.js'],
       },
       includeAssets: ['splash-mascot.webp'],
     }),

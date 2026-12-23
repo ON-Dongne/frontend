@@ -10,6 +10,7 @@ import { useUserStore } from '@/stores/user'
 import { useSearchStore } from '@/stores/search'
 import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useGeolocation } from '@/composables/useGeolocation'
+import { usePushAlerts } from '@/composables/usePushAlerts'
 import { levelForRadius } from '@/utils/kakaoMap'
 import { personLabel, timeAgo } from '@/utils/format'
 import KakaoMap from '@/components/common/KakaoMap.vue'
@@ -17,12 +18,14 @@ import AppButton from '@/components/common/AppButton.vue'
 import LoadingLabel from '@/components/common/LoadingLabel.vue'
 import HomeSkeleton from '@/components/skeleton/HomeSkeleton.vue'
 import AlertCard from '@/components/alert/AlertCard.vue'
+import PushHomeCard from '@/components/push/PushHomeCard.vue'
 
 // 반경 선택은 마이페이지(F22, 001 범위 밖). 고르기 전에는 스토어 기본값 2km를 쓴다.
 const router = useRouter()
 const user = useUserStore()
 const search = useSearchStore()
 const { coords, denied, locate } = useGeolocation()
+const { state: pushState } = usePushAlerts()
 
 const { begin, isLatest, withoutEnded } = useAlertFreshness()
 
@@ -128,6 +131,8 @@ const markers = computed(() => [
     label: `${personLabel(a.missingPerson)} 상세 보기`,
   })),
 ])
+// 전국 목록은 길어서 알림 안내를 앞쪽 경보 바로 뒤에 둔다
+const BEFORE_PUSH_CARD = 3
 const openDetail = (alertId) => router.push({ name: 'alert-detail', params: { id: alertId } })
 
 onMounted(async () => {
@@ -152,9 +157,15 @@ onMounted(async () => {
     <h1>반경 {{ radiusKm }}km 안에는<br />경보가 없어요</h1>
     <p v-if="nationalCount">지금 전국에서 {{ nationalCount }}명을 찾고 있어요</p>
     <p v-else-if="nationalCount === 0">지금은 전국에 진행 중인 경보가 없어요</p>
-    <AppButton v-if="nationalCount !== 0" variant="on" @click="showNationwide(true)">
+    <!-- 알림 켜기가 함께 보일 때는 그쪽을 눈에 띄게 한다 -->
+    <AppButton
+      v-if="nationalCount !== 0"
+      :variant="pushState === 'OFF' ? 'ghost' : 'on'"
+      @click="showNationwide(true)"
+    >
       전국 경보 보기
     </AppButton>
+    <PushHomeCard />
     <p class="guide">
       비슷한 사람을 보면 다가가지 말고<br />
       112에 알려 주세요
@@ -177,6 +188,7 @@ onMounted(async () => {
       :label="`반경 ${radiusKm}km`"
       @select-marker="openDetail"
     />
+    <PushHomeCard />
 
     <section class="others">
       <div class="others-head">
@@ -206,8 +218,11 @@ onMounted(async () => {
     </div>
 
     <section v-if="alerts.length" class="list">
-      <AlertCard v-for="a in alerts" :key="a.alertId" :alert="a" />
+      <AlertCard v-for="a in alerts.slice(0, BEFORE_PUSH_CARD)" :key="a.alertId" :alert="a" />
+      <PushHomeCard class="push" />
+      <AlertCard v-for="a in alerts.slice(BEFORE_PUSH_CARD)" :key="a.alertId" :alert="a" />
     </section>
+    <PushHomeCard v-else />
   </template>
 
   <p v-if="loading || (!failed && !(nearby && !alerts.length))" class="guide">
@@ -283,6 +298,9 @@ onMounted(async () => {
   margin-top: 12px;
   border-top: 1px solid var(--line);
 }
+.list .push {
+  margin-bottom: 16px;
+}
 /* 상단 바와 하단 탭을 뺀 높이의 한가운데에 둔다 */
 .none {
   display: flex;
@@ -296,7 +314,7 @@ onMounted(async () => {
   font-size: 24px;
   line-height: 1.35;
 }
-.none p {
+.none > p {
   margin: 0 0 16px;
   color: var(--mute);
 }

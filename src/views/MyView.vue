@@ -12,6 +12,7 @@ import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import MySkeleton from '@/components/skeleton/MySkeleton.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import PushMyRow from '@/components/push/PushMyRow.vue'
 
 const router = useRouter()
 const user = useUserStore()
@@ -145,6 +146,7 @@ watch(
     </div>
     <AppButton variant="on" @click="loginHere">로그인하기</AppButton>
     <AppButton variant="ghost" @click="goRoot(router, { name: 'home' })">주변 경보 보기</AppButton>
+    <PushMyRow />
   </section>
 
   <MySkeleton v-else-if="loading" />
@@ -157,6 +159,7 @@ watch(
     :description="loadError"
   >
     <AppButton variant="ghost" @click="loadMyData">다시 시도</AppButton>
+    <PushMyRow />
   </StatePanel>
 
   <template v-else-if="history">
@@ -201,6 +204,7 @@ watch(
       </li>
     </ul>
 
+    <PushMyRow />
     <AppButton variant="on" @click="goRoot(router, { name: 'home' })">가까운 경보 보기</AppButton>
   </template>
 

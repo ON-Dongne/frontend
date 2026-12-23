@@ -1,5 +1,5 @@
 <script setup>
-import { watch, onMounted, onBeforeUnmount } from 'vue'
+import { defineAsyncComponent, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { configureClientHooks } from '@/api/client'
 import { useUserStore } from '@/stores/user'
@@ -7,9 +7,12 @@ import { useSearchStore } from '@/stores/search'
 import { useToastStore } from '@/stores/toast'
 import { useSearchTracker } from '@/composables/useSearchTracker'
 import { takeStartAfterReload } from '@/utils/pendingAction'
+import { usePushAlerts } from '@/composables/usePushAlerts'
 import ActiveSearchToast from '@/components/common/ActiveSearchToast.vue'
 import GlobalToast from '@/components/common/GlobalToast.vue'
 import LoginSheet from '@/components/common/LoginSheet.vue'
+
+const PushSetupSheet = defineAsyncComponent(() => import('@/components/push/PushSetupSheet.vue'))
 
 const AUTH_RETRY_INTERVAL_MS = 5000
 
@@ -18,6 +21,7 @@ const user = useUserStore()
 const search = useSearchStore()
 const toast = useToastStore()
 const tracker = useSearchTracker()
+const { sheet: pushSheet, syncOnOpen } = usePushAlerts()
 
 let recovering = false
 let retryTimerId = null
@@ -79,6 +83,7 @@ onMounted(async () => {
   })
   window.addEventListener('ondongne:alert-released', onAlertReleasedEvent)
   window.addEventListener('online', recoverAuthAndSearch)
+  syncOnOpen()
   await recoverAuthAndSearch()
 })
 
@@ -95,5 +100,6 @@ onBeforeUnmount(() => {
     <ActiveSearchToast />
     <GlobalToast />
     <LoginSheet />
+    <PushSetupSheet v-if="pushSheet === 'setup'" />
   </Teleport>
 </template>
