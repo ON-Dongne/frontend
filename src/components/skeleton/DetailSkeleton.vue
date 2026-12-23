@@ -7,7 +7,7 @@ import SkeletonBar from './SkeletonBar.vue'
   <div class="detail" role="status">
     <span class="sr-only">경보를 불러오는 중</span>
     <div>
-      <div class="figure">
+      <div class="figure light-area">
         <div class="left">
           <SkeletonBar class="photo" />
           <SkeletonBar class="first" :w="64" />
@@ -63,7 +63,6 @@ import SkeletonBar from './SkeletonBar.vue'
   min-height: 346px;
   padding: 12px;
   border-radius: var(--radius-lg);
-  color-scheme: light;
   background: var(--line);
   --skeleton: var(--card);
 }
