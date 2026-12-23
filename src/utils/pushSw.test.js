@@ -17,6 +17,15 @@ const ALERT = {
   plain: { title: '우리 동네에 실종경보가 떴어요', body: '눌러서 자세히 볼 수 있어요.' },
   released: { title: '경보가 해제됐어요', body: '함께 살펴봐 주셔서 고마워요.' },
 }
+const HIDDEN = {
+  ...ALERT,
+  kind: 'HIDDEN',
+  silent: true,
+  title: '경보 상태가 바뀌었어요',
+  body: '확인',
+}
+const RELEASED = { ...ALERT, kind: 'RELEASED', ...ALERT.released }
+
 const ok = (joinable) => async () => ({ status: 200, ok: true, json: async () => ({ joinable }) })
 const status = (code) => async () => ({ status: code, ok: false, json: async () => ({}) })
 
@@ -78,6 +87,7 @@ test('찾는 중이면 받은 글을 그대로 띄운다', async () => {
   assert.equal(n.body, ALERT.body)
   assert.equal(n.tag, 'alert-7')
   assert.equal(n.silent, false)
+  assert.equal(n.renotify, false)
   assert.deepEqual({ ...n.data }, { app: 'ondongne', kind: 'ALERT', alertId: 7 })
 })
 
@@ -112,6 +122,14 @@ test('이미 해제된 경보가 늦게 오면 해제 글을 소리 없이 띄�
   assert.equal(env.sounds, 0)
 })
 
+test('해제 알림 뒤에 처음 알림이 늦게 와도 정보가 다시 뜨지 않는다', async () => {
+  const env = phone({ fetch: status(404) })
+  await env.push(RELEASED)
+  await env.push(ALERT)
+  assert.deepEqual(titles(env), [RELEASED.title])
+  assert.equal(env.sounds, 1)
+})
+
 test('밤 9시부터 아침 7시까지는 소리 없이 띄운다', async () => {
   for (const [time, silent] of [
     ['20:59', false],
@@ -122,11 +140,45 @@ test('밤 9시부터 아침 7시까지는 소리 없이 띄운다', async () => 
   ]) {
     const env = phone({ now: Date.parse(`2026-12-24T${time}:00+09:00`) })
     await env.push(ALERT)
+    await env.push(RELEASED)
     assert.equal(env.shown[0].silent, silent, time)
+    assert.equal(env.shown[0].renotify, !silent, time)
   }
   const env = phone()
   await env.push({ ...ALERT, silent: true })
   assert.equal(env.shown[0].silent, true)
+})
+
+test('해제되면 같은 사람의 경보 알림을 모두 닫고 한 번 알린다', async () => {
+  for (const tag of [true, false]) {
+    const env = phone({ tag })
+    await env.push(ALERT)
+    await env.push({ ...ALERT, alertId: 8, clear: [8] })
+    await env.push({ ...ALERT, alertId: 9, clear: [9] })
+    await env.push({ ...RELEASED, clear: [7, 8] })
+    assert.deepEqual(
+      env.shown.map((n) => [n.data.alertId, n.data.kind]),
+      [
+        [9, 'ALERT'],
+        [7, 'RELEASED'],
+      ],
+    )
+  }
+})
+
+test('숨긴 뒤의 글은 떠 있는 처음 알림의 자리만 소리 없이 바꾼다', async () => {
+  for (const tag of [true, false]) {
+    const env = phone({ tag })
+    await env.push(HIDDEN)
+    assert.deepEqual(env.shown, [])
+    await env.push(ALERT)
+    await env.push(HIDDEN)
+    assert.deepEqual(titles(env), [HIDDEN.title])
+    assert.equal(env.sounds, 1)
+    await env.push(RELEASED)
+    await env.push(HIDDEN)
+    assert.deepEqual(titles(env), [RELEASED.title])
+  }
 })
 
 test('같은 경보가 두 번 와도 알림은 하나다', async () => {
@@ -135,6 +187,22 @@ test('같은 경보가 두 번 와도 알림은 하나다', async () => {
     await env.push(ALERT)
     await env.push(ALERT)
     assert.deepEqual(titles(env), [ALERT.title])
+  }
+})
+
+test('모르는 형식이나 종류가 오면 받은 제목과 내용만 보인다', async () => {
+  for (const strange of [
+    { v: 2, kind: 'ALERT', alertId: 7, title: '제목', body: '내용' },
+    { v: 2, kind: 'HIDDEN', alertId: 7, title: '제목', body: '내용' },
+    { v: 1, kind: 'NEWS', alertId: 7, title: '제목', body: '내용' },
+  ]) {
+    const env = phone()
+    await env.push(strange)
+    assert.deepEqual(
+      env.shown.map((n) => [n.title, n.body]),
+      [['제목', '내용']],
+    )
+    assert.deepEqual(env.calls, [])
   }
 })
 

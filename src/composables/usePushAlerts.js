@@ -7,6 +7,7 @@ import {
   setDemoDevice,
   turnOffPush,
 } from '@/api/push'
+import { getAlert } from '@/api/alerts'
 import { createPushClient } from '@/utils/pushClient'
 import { browserPushDevice, mockPushDevice } from '@/utils/pushDevice'
 import { pushState } from '@/utils/pushState'
@@ -55,6 +56,7 @@ const client = createPushClient({
     status: getPushStatus,
     off: turnOffPush,
   },
+  getAlert: (id) => getAlert(id, { suppressToast: true, silentAuth: true }),
   storage,
 })
 

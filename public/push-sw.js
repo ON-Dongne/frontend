@@ -9,18 +9,20 @@
     return hour >= 21 || hour < 7
   }
 
-  async function shownFor(alertId) {
+  async function shownFor(alertIds) {
     const all = await self.registration.getNotifications()
-    return all.filter((n) => n.data?.app === 'ondongne' && n.data.alertId === alertId)
+    return all.filter((n) => n.data?.app === 'ondongne' && alertIds.includes(n.data.alertId))
   }
 
-  async function show({ title, body }, { kind, alertId, silent }) {
+  async function show({ title, body }, { kind, alertId, silent, clear = [alertId] }) {
+    const quiet = silent || isNight()
     // tag로 자리가 바뀌지 않는 휴대폰을 위해 먼저 닫는다
-    for (const n of await shownFor(alertId)) n.close()
+    for (const n of await shownFor(clear)) n.close()
     await self.registration.showNotification(title, {
       body,
       tag: `alert-${alertId}`,
-      silent: silent || isNight(),
+      silent: quiet,
+      renotify: kind === 'RELEASED' && !quiet,
       icon: '/pwa-192x192.png',
       badge: '/push-badge.png',
       lang: 'ko',
@@ -51,10 +53,18 @@
     return show(msg.released, { ...msg, kind: 'RELEASED', silent: true })
   }
 
+  // 경보 상태가 바뀌었다는 글은 떠 있는 처음 알림의 자리만 바꾼다
+  async function onHidden(msg) {
+    const shown = await shownFor([msg.alertId])
+    if (shown.some((n) => n.data.kind !== 'RELEASED')) await show(msg, msg)
+  }
+
   self.addEventListener('push', (event) => {
     const msg = event.data?.json()
-    // 해제와 숨김은 US3에서 받는다
-    if (msg?.kind === 'ALERT') event.waitUntil(onAlert(msg))
+    if (!msg) return
+    // 모르는 형식(v)이나 종류는 받은 제목과 내용만 보인다 (contracts/push-delivery.md 1장)
+    const known = msg.v === 1 ? { ALERT: onAlert, HIDDEN: onHidden }[msg.kind] : null
+    event.waitUntil(known ? known(msg) : show(msg, msg))
   })
 
   self.addEventListener('notificationclick', (event) => {

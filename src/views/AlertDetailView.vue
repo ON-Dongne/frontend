@@ -52,6 +52,8 @@ const loading = ref(true)
 const failed = ref(false)
 // 해제를 확인한 경보만 해제됐다고 말한다. 처음부터 없는 번호는 해제인지 알 수 없다
 const releasedHere = ref(false)
+// 알림을 보낸 경보는 공개된 적이 있어, 알림으로 들어왔는데 없으면 해제된 것이다 (007 contracts/frontend-push.md 2장)
+const fromPush = ref(false)
 const mapCtx = shallowRef({ map: null, kakao: null })
 
 function onMapReady(ctx) {
@@ -117,7 +119,7 @@ async function load() {
   mapCtx.value = { map: null, kakao: null }
   loading.value = true
   failed.value = false
-  releasedHere.value = search.releasedAlertIds.has(Number(id))
+  releasedHere.value = fromPush.value || search.releasedAlertIds.has(Number(id))
   try {
     const data = await getAlert(id)
     if (!data) endReleased(id) // 늦게 온 404라도 종료된 사실은 남긴다
@@ -138,9 +140,11 @@ async function load() {
 watch(
   () => [route.params.id, route.query.from],
   ([id, from], [prevId] = []) => {
-    if (from === 'push') settleFromPush(router, { name: 'home' })
+    const pushed = from === 'push'
+    if (pushed) settleFromPush(router, { name: 'home' })
     else if (id === prevId) return // 주소에서 알림 표시만 지웠다
     if (id == null) return
+    fromPush.value = pushed
     load()
   },
   { immediate: true },
