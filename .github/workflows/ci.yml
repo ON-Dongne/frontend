@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   lint-and-build:
-    name: Lint (oxlint + eslint + lint:design) & PWA Build
+    name: Lint, Unit Tests & PWA Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -33,6 +33,9 @@ jobs:
 
       - name: Run design token & UI rule linter
         run: npm run lint:design
+
+      - name: Run unit tests
+        run: npm test
 
       - name: Build production PWA bundle (VITE_USE_MOCK=false)
         env:
