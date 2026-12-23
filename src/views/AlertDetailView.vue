@@ -25,6 +25,13 @@ const route = useRoute()
 const router = useRouter()
 const search = useSearchStore()
 const { begin, isLatest, isEnded, markEnded } = useAlertFreshness()
+// 해제(404·ALERT_RELEASED)를 확인하면 화면 종료와 함께 이 경보로 하던 수색의 위치 수집도 바로 멈춘다
+function endReleased(id) {
+  markEnded(id)
+  search.handleAlertReleased(id)
+}
+// 수색 화면에서 먼저 해제를 받은 경보는 늦게 온 응답이 있어도 다시 그리지 않는다
+const releasedInSearch = (id) => search.releasedAlertIds.has(Number(id))
 const alert = ref(null)
 const loading = ref(true)
 const failed = ref(false)
@@ -44,7 +51,7 @@ async function loadDensity(id, seq) {
   try {
     const res = await getAlertDensity(id, { suppressToast: true })
     if (!res) {
-      markEnded(id)
+      endReleased(id)
       if (isLatest(seq)) {
         alert.value = null
         densityCells.value = []
@@ -55,7 +62,7 @@ async function loadDensity(id, seq) {
     densityCells.value = Array.isArray(res.cells) ? res.cells : []
   } catch (err) {
     if (err?.status === 404 || err?.code === 'ALERT_NOT_FOUND') {
-      markEnded(id)
+      endReleased(id)
       if (isLatest(seq)) {
         alert.value = null
         densityCells.value = []
@@ -75,7 +82,7 @@ const realtime = useRealtime({
       densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
     }
     if (msg.type === 'ALERT_RELEASED' && Number(msg.alertId) === Number(alert.value?.alertId)) {
-      markEnded(msg.alertId)
+      endReleased(msg.alertId)
       alert.value = null
       densityCells.value = []
       realtime.stop()
@@ -87,7 +94,9 @@ const realtime = useRealtime({
     try {
       const latest = await getAlert(currentId)
       if (!latest || latest.status !== 'ACTIVE') {
-        markEnded(currentId)
+        // 404는 해제라 수색도 멈추고, 그 밖의 종료(만료 등)는 화면만 닫는다
+        if (!latest) endReleased(currentId)
+        else markEnded(currentId)
         alert.value = null
         densityCells.value = []
         realtime.stop()
@@ -116,8 +125,8 @@ async function load() {
   releasedHere.value = search.releasedAlertIds.has(Number(id))
   try {
     const data = await getAlert(id)
-    if (!data) markEnded(id) // 늦게 온 404라도 종료된 사실은 남긴다
-    if (!isLatest(seq) || isEnded(id)) return
+    if (!data) endReleased(id) // 늦게 온 404라도 종료된 사실은 남긴다
+    if (!isLatest(seq) || isEnded(id) || releasedInSearch(id)) return
     alert.value = data
     releasedHere.value = true // 보던 경보가 뒤에 사라지면 해제된 것이다
     search.alertId = data.alertId

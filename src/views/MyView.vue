@@ -6,6 +6,7 @@ import { getAlerts } from '@/api/alerts'
 import { useUserStore } from '@/stores/user'
 import { useSearchStore } from '@/stores/search'
 import { monthDay, clockTime, personLabel, durationText, metersText } from '@/utils/format'
+import { savePendingAction } from '@/utils/pendingAction'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -13,6 +14,12 @@ import StatePanel from '@/components/common/StatePanel.vue'
 const router = useRouter()
 const user = useUserStore()
 const search = useSearchStore()
+
+// 카카오 로그인은 페이지를 떠났다 돌아오므로, 돌아올 곳을 마이로 남겨 둔다
+function loginHere() {
+  savePendingAction({ type: 'ROUTE', to: '/my' })
+  user.openLoginSheet()
+}
 
 // 통신 오류로 로그인 확인이 미뤄진 때는 로그인 전으로 보지 않는다
 const guest = computed(() => !user.isAuthenticated && !user.authPendingOffline)
@@ -70,7 +77,8 @@ const viewItems = computed(() => {
       subtitle: purged
         ? '지나온 길과 실종자 정보를 지웠어요. 날짜와 거리만 남아요.'
         : '실종자 정보는 더 보이지 않아요. 날짜와 거리만 남아요.',
-      tagLabel: '동선 파기됨',
+      // 파기가 끝났거나 해제된 기록만 "동선 파기됨". 목록에서만 빠진 기록은 위 통계처럼 아직 남아 있는 길이다
+      tagLabel: purged || released ? '동선 파기됨' : '종료',
       tagTone: 'muted',
     }
   })
@@ -133,7 +141,7 @@ watch(
         <li>내 이동 기록이 지워졌는지</li>
       </ul>
     </div>
-    <AppButton variant="on" @click="user.openLoginSheet()">로그인하기</AppButton>
+    <AppButton variant="on" @click="loginHere">로그인하기</AppButton>
     <AppButton variant="ghost" @click="router.push({ name: 'home' })">주변 경보 보기</AppButton>
   </section>
 

@@ -7,6 +7,7 @@ import { requestPermissionAndLocate } from '@/composables/useGeolocation'
 import { useSearchStore } from '@/stores/search'
 import { addressOf } from '@/utils/kakaoMap'
 import { clockTime, outfitTexts } from '@/utils/format'
+import { lastSeenCaption } from '@/utils/coordPrecision'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -92,7 +93,7 @@ const mapMarkers = computed(() => {
 const sentMarkers = computed(() => {
   const list = mapMarkers.value
     .filter((m) => m.type === 'alert')
-    .map((m) => ({ ...m, caption: '마지막 목격' }))
+    .map((m) => ({ ...m, caption: lastSeenCaption(alert.value?.coordPrecision) }))
   if (sent.value) list.push({ ...sent.value.coords, type: 'seen', caption: '제보 위치' })
   return list
 })

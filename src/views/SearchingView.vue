@@ -8,6 +8,7 @@ import { useUserStore } from '@/stores/user'
 import { useSearchTracker } from '@/composables/useSearchTracker'
 import { useRealtime } from '@/composables/useRealtime'
 import { nameText, durationText, metersText } from '@/utils/format'
+import { lastSeenCaption } from '@/utils/coordPrecision'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import SearchPathLayer from '@/components/search/SearchPathLayer.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
@@ -128,7 +129,7 @@ const mapMarkers = computed(() => {
       lat: search.alertSummary.lastSeenLat,
       lng: search.alertSummary.lastSeenLng,
       type: 'alert',
-      caption: '마지막 목격',
+      caption: lastSeenCaption(search.alertSummary.coordPrecision),
     })
   }
   if (search.currentCoords) {

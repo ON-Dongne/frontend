@@ -7,6 +7,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getAlerts } from '@/api/alerts'
 import { useUserStore } from '@/stores/user'
+import { useSearchStore } from '@/stores/search'
 import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useGeolocation } from '@/composables/useGeolocation'
 import { levelForRadius } from '@/utils/kakaoMap'
@@ -18,13 +19,16 @@ import AlertCard from '@/components/alert/AlertCard.vue'
 // 반경 선택은 마이페이지(F22, 001 범위 밖). 고르기 전에는 스토어 기본값 2km를 쓴다.
 const router = useRouter()
 const user = useUserStore()
+const search = useSearchStore()
 const { coords, denied, locate } = useGeolocation()
 
 const { begin, isLatest, withoutEnded } = useAlertFreshness()
 
-// 서버 응답을 그대로 그리지 않고, 종료를 확인한 경보를 뺀 alerts만 그린다 (US3)
+// 서버 응답을 그대로 그리지 않고, 종료를 확인했거나 수색 중 해제를 받은 경보를 뺀 alerts만 그린다 (US3)
+const visible = (list) =>
+  withoutEnded(list).filter((a) => !search.releasedAlertIds.has(Number(a.alertId)))
 const received = ref([])
-const alerts = computed(() => withoutEnded(received.value))
+const alerts = computed(() => visible(received.value))
 const loading = ref(true)
 const failed = ref(false)
 const located = ref(false)
@@ -37,7 +41,7 @@ const nationalCount = ref(null)
 // 반경 안에 경보가 없을 때만 전국 수를 센다. 실패하면 수를 빼고 보여 준다
 async function countNational() {
   try {
-    return withoutEnded((await getAlerts({})) ?? []).length
+    return visible((await getAlerts({})) ?? []).length
   } catch {
     return null
   }
@@ -49,7 +53,7 @@ async function load(params) {
   try {
     const data = (await getAlerts(params)) ?? []
     const national =
-      params.radiusKm && !withoutEnded(data).length ? await countNational() : null
+      params.radiusKm && !visible(data).length ? await countNational() : null
     if (!isLatest(seq)) return
     received.value = data
     nationalCount.value = national
@@ -63,6 +67,13 @@ async function load(params) {
 
 const radiusKm = computed(() => user.radiusKm)
 const loadNearby = () => load({ ...coords.value, radiusKm: radiusKm.value })
+// 위치를 확인한 순간 반경 목록으로 넘어간다. 주변 응답이 오기 전에 전국 목록을 대표 카드·지도에 그리지 않게 비운다
+function startNearby() {
+  loading.value = true
+  received.value = []
+  located.value = true
+  return loadNearby()
+}
 const nearby = computed(() => located.value && !nationwide.value)
 const reload = () => (nearby.value ? loadNearby() : load({}))
 
@@ -83,8 +94,7 @@ async function turnOnLocation() {
     locateNote.value = '위치를 확인하지 못했어요. 브라우저 설정에서 위치를 허용한 뒤 다시 눌러 주세요.'
     return
   }
-  located.value = true
-  await loadNearby()
+  await startNearby()
 }
 
 // 반경 목록에서는 가장 가까운 경보를 크게 보여 준다
@@ -106,7 +116,9 @@ const summary = computed(() =>
 )
 const markers = computed(() => [
   { ...coords.value, type: 'me' },
-  ...alerts.value.map((a) => ({
+  ...alerts.value
+    .filter((a) => a.lastSeenLat != null && a.lastSeenLng != null)
+    .map((a) => ({
     lat: a.lastSeenLat,
     lng: a.lastSeenLng,
     type: 'alert',
@@ -120,10 +132,7 @@ onMounted(async () => {
   const initial = load({})
   await locate()
   asked.value = true
-  if (!denied.value) {
-    located.value = true
-    await loadNearby()
-  }
+  if (!denied.value) await startNearby()
   await initial
 })
 </script>

@@ -8,6 +8,7 @@ import { useRealtime } from '@/composables/useRealtime'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
 import { personLabel, durationText, metersText } from '@/utils/format'
+import { lastSeenCaption } from '@/utils/coordPrecision'
 import { decodeGeohashBounds } from '@/utils/geohash'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
@@ -66,7 +67,7 @@ const mapCenter = computed(() => {
 
 const mapMarkers = computed(() =>
   selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null
-    ? [{ lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng, type: 'alert', caption: '마지막 목격' }]
+    ? [{ lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng, type: 'alert', caption: lastSeenCaption(selectedAlert.value.coordPrecision) }]
     : [],
 )
 
