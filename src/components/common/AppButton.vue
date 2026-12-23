@@ -1,8 +1,13 @@
 <script setup>
+import LoadingLabel from './LoadingLabel.vue'
+
 // variant: ink | on | ghost | outline | danger | kakao. href가 있으면 링크(tel:112 등)
 defineProps({
   variant: { type: String, default: 'ink' },
   href: { type: String, default: null },
+  // 기다리는 동안 글자를 점 3개로 바꾼다. loadingText는 화면 낭독기용. 누르지 못하게 하는 disabled는 쓰는 쪽에서 준다
+  loading: { type: Boolean, default: false },
+  loadingText: { type: String, default: '처리하는 중' },
 })
 </script>
 
@@ -13,8 +18,10 @@ defineProps({
     :type="href ? undefined : 'button'"
     class="btn"
     :class="variant"
+    :aria-busy="loading || undefined"
   >
-    <slot />
+    <LoadingLabel v-if="loading" loading :text="loadingText"><slot /></LoadingLabel>
+    <slot v-else />
   </component>
 </template>
 

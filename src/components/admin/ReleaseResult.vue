@@ -4,6 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { retryRelease } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
+import LoadingLabel from '@/components/common/LoadingLabel.vue'
 import { purgeText } from './releaseLabels'
 
 const props = defineProps({
@@ -53,9 +54,10 @@ async function onRetry(item) {
           type="button"
           class="retry"
           :disabled="retrying != null"
+          :aria-busy="retrying === item.releaseId"
           @click="onRetry(item)"
         >
-          {{ retrying === item.releaseId ? '다시 시도 중' : '다시 시도' }}
+          <LoadingLabel :loading="retrying === item.releaseId" text="다시 시도하는 중">다시 시도</LoadingLabel>
         </button>
       </li>
     </ul>

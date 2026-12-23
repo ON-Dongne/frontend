@@ -14,6 +14,8 @@ import { personLabel } from '@/utils/format'
 import DensityLayer from '@/components/search/DensityLayer.vue'
 import AdminReportFeed from '@/components/admin/AdminReportFeed.vue'
 import KpiRow from '@/components/admin/KpiRow.vue'
+import SkeletonBar from '@/components/skeleton/SkeletonBar.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import SyncStatusPanel from '@/components/admin/SyncStatusPanel.vue'
 import AdminAlertMap from '@/components/admin/AdminAlertMap.vue'
 import PendingAlertReview from '@/components/admin/PendingAlertReview.vue'
@@ -41,6 +43,9 @@ const activeTab = ref('pending')
 let refreshTimer = null
 const reports = ref([])
 const reportsLoading = ref(false)
+// 처음 불러오는 동안 '없습니다'나 '불러오지 못했습니다'를 먼저 보이지 않게 한다
+const alertsLoaded = ref(false)
+const dashboardLoaded = ref(false)
 const densityCells = ref([])
 const selectedReportId = ref(null)
 
@@ -174,6 +179,8 @@ async function loadDashboard() {
     dashboard.value = await getAdminDashboard({ suppressToast: true })
   } catch {
     // 기존 값 유지
+  } finally {
+    dashboardLoaded.value = true
   }
 }
 
@@ -193,6 +200,8 @@ async function loadAlerts() {
     }
   } catch {
     alerts.value = []
+  } finally {
+    alertsLoaded.value = true
   }
 }
 
@@ -435,6 +444,7 @@ watch(TABS, () => nextTick(updateTabsMore))
             }}
           </option>
         </select>
+        <SkeletonBar v-else-if="!alertsLoaded" :w="200" :h="20" />
         <span v-else class="sub">진행 중인 경보가 없습니다.</span>
 
         <span class="conn-badge" :class="realtimeConnected ? 'live' : 'poll'">
@@ -470,7 +480,11 @@ watch(TABS, () => nextTick(updateTabsMore))
     <KpiRow :dashboard="dashboard" :metrics="metrics" />
     <div class="main-grid">
       <aside class="side-col">
-        <SyncStatusPanel :sources="dashboard?.sources ?? []" :updated-at="dashboard?.updatedAt ?? null" />
+        <SyncStatusPanel
+          :sources="dashboard?.sources ?? []"
+          :updated-at="dashboard?.updatedAt ?? null"
+          :loading="!dashboardLoaded"
+        />
       </aside>
 
       <section class="map-col">
@@ -550,7 +564,11 @@ watch(TABS, () => nextTick(updateTabsMore))
             {{ t.label }}<span v-if="t.count" class="count">{{ t.count }}</span>
           </button>
         </div>
-        <PendingAlertReview v-if="activeTab === 'pending'" :alerts="pendingAlerts" @changed="onAdminChanged" />
+        <SkeletonList
+          v-if="!alertsLoaded && ['pending', 'hidden', 'incident'].includes(activeTab)"
+          label="경보 목록을 불러오는 중"
+        />
+        <PendingAlertReview v-else-if="activeTab === 'pending'" :alerts="pendingAlerts" @changed="onAdminChanged" />
         <HiddenAlertList
           v-else-if="activeTab === 'hidden'"
           :alerts="hiddenAlerts"
@@ -569,7 +587,7 @@ watch(TABS, () => nextTick(updateTabsMore))
           v-else
           :alert-id="selectedAlertId != null ? Number(selectedAlertId) : null"
           :reports="reports"
-          :loading="reportsLoading"
+          :loading="reportsLoading || !alertsLoaded"
           :selected-report-id="selectedReportId"
           @status-changed="onStatusChanged"
           @select-report="onSelectReport"

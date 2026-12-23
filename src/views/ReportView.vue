@@ -273,7 +273,7 @@ onMounted(loadInitial)
 <template>
   <PageHeader v-if="!sent || releasedNotice" title="비슷한 사람 제보하기" show-back @back="router.back()" />
 
-  <StatePanel v-if="alertLoading" variant="loading" title="제보 화면을 준비하는 중…" />
+  <StatePanel v-if="alertLoading" variant="loading" title="제보 화면을 준비하고 있어요" />
 
   <StatePanel
     v-else-if="releasedNotice"
@@ -408,8 +408,14 @@ onMounted(loadInitial)
       <p v-if="msg" class="msg" :class="msgIsError ? 'err' : 'ok'" aria-live="polite">
         {{ msg }}
       </p>
-      <AppButton variant="on" :disabled="sending" @click="submitReport({ withoutPhoto: false })">
-        {{ sending ? '제보 보내는 중…' : '제보 보내기' }}
+      <AppButton
+        variant="on"
+        :disabled="sending"
+        :loading="sending"
+        loading-text="제보 보내는 중"
+        @click="submitReport({ withoutPhoto: false })"
+      >
+        제보 보내기
       </AppButton>
     </div>
   </div>

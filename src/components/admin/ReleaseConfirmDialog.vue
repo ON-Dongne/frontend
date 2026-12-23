@@ -2,6 +2,7 @@
 // 005 공식 해제 확인 단계 (FR-001, FR-023). 대상 요약, 함께 해제될 묶인 경보 수, 되돌릴 수 없음 안내, 근거 세 값 선택, 취소.
 // 묶인 경보 수는 003 GET /api/admin/alerts의 incidentId로 센다(domain-calls.md 4장)
 import { computed, ref, watch } from 'vue'
+import LoadingLabel from '@/components/common/LoadingLabel.vue'
 import ModalSheet from '@/components/common/ModalSheet.vue'
 import { personLabel } from '@/utils/format'
 
@@ -80,8 +81,8 @@ function confirm() {
 
       <div class="actions">
         <button type="button" class="btn" :disabled="busy" @click="close">취소</button>
-        <button type="submit" class="btn danger" :disabled="!reason || busy">
-          {{ busy ? '해제 중…' : '해제 확정' }}
+        <button type="submit" class="btn danger" :disabled="!reason || busy" :aria-busy="busy">
+          <LoadingLabel :loading="busy" text="해제하는 중">해제 확정</LoadingLabel>
         </button>
       </div>
     </form>

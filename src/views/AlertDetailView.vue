@@ -9,6 +9,7 @@ import { useRealtime } from '@/composables/useRealtime'
 import { useSearchStore } from '@/stores/search'
 import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/format'
 import { PRECISION_TEXT, precisionBadge } from '@/utils/coordPrecision'
+import DetailSkeleton from '@/components/skeleton/DetailSkeleton.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
@@ -216,7 +217,7 @@ const miniMapMarkers = computed(() =>
     <SourceBadge v-else-if="alert" :sources="alert.sources" />
   </div>
 
-  <p v-if="loading" class="sub">불러오는 중…</p>
+  <DetailSkeleton v-if="loading && !alert" />
   <template v-else-if="failed">
     <p class="sub">경보를 불러오지 못했어요.</p>
     <AppButton variant="ghost" @click="load">다시 시도</AppButton>

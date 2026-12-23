@@ -2,6 +2,8 @@
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { updateReportStatus, fetchReportPhotoBlob } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
+import AppSpinner from '@/components/common/AppSpinner.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { clockTime } from '@/utils/format'
 
 const props = defineProps({
@@ -109,7 +111,7 @@ onBeforeUnmount(closePhotoModal)
       <span class="sub">최신순 {{ sortedReports.length }}건</span>
     </div>
 
-    <p v-if="loading" class="empty-msg">제보 목록을 불러오는 중…</p>
+    <SkeletonList v-if="loading" label="제보 목록을 불러오는 중" />
     <p v-else-if="!sortedReports.length" class="empty-msg">
       선택된 경보에 접수된 제보가 없습니다.
     </p>
@@ -172,7 +174,7 @@ onBeforeUnmount(closePhotoModal)
           <h3>제보 #{{ photoReport?.reportId }} 사진</h3>
           <button type="button" class="photo-close" @click="closePhotoModal">닫기</button>
         </div>
-        <p v-if="photoLoading" class="photo-state">사진을 불러오는 중…</p>
+        <div v-if="photoLoading" class="photo-state"><AppSpinner :size="32" label="사진을 불러오는 중" /></div>
         <p v-else-if="photoError" class="photo-state err">{{ photoError }}</p>
         <img
           v-else-if="photoObjectUrl"

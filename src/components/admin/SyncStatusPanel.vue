@@ -1,10 +1,12 @@
 <script setup>
 // 출처별 동기화 상태 (003 FR-021, SC-007). 마지막 호출·결과·마지막 성공·검증 여부·미검증 사유·연속 실패를 보여 준다.
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { timeAgo } from '@/utils/format'
 
 defineProps({
   sources: { type: Array, default: () => [] },
   updatedAt: { type: String, default: null },
+  loading: { type: Boolean, default: false },
 })
 
 const SOURCE_NAME = { DISASTER_SMS: '긴급재난문자', SAFE182: '안전Dream' }
@@ -31,7 +33,8 @@ const when = (iso) => (iso ? timeAgo(iso) : '없음')
 <template>
   <section class="sync" aria-label="동기화 상태">
     <h3>동기화 상태</h3>
-    <p v-if="!sources.length" class="empty">상태를 불러오지 못했습니다.</p>
+    <SkeletonList v-if="loading" :rows="2" label="동기화 상태를 불러오는 중" />
+    <p v-else-if="!sources.length" class="empty">상태를 불러오지 못했습니다.</p>
     <article v-for="s in sources" :key="s.source" class="src">
       <header>
         <strong>{{ SOURCE_NAME[s.source] ?? s.source }}</strong>
