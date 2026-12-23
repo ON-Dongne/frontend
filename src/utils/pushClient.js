@@ -185,5 +185,5 @@ export function createPushClient({ state, device, api, storage }) {
   /** 휴대폰 설정에서 막거나 푼 것을 다시 읽는다 */
   const refreshPermission = () => (state.permission = device.permission())
 
-  return { turnOn, change, turnOff, syncOnOpen, refreshPermission }
+  return { turnOn, change, turnOff, syncOnOpen, refreshPermission, remember }
 }

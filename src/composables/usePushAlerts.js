@@ -1,6 +1,12 @@
 // 우리 동네 알림 (007 contracts/frontend-push.md 3, 4장). 이 휴대폰에 하나뿐이라 모든 화면이 같은 상태를 쓴다
 import { computed, reactive, readonly, ref } from 'vue'
-import { getPushConfig, getPushStatus, putPushSubscription, turnOffPush } from '@/api/push'
+import {
+  getPushConfig,
+  getPushStatus,
+  putPushSubscription,
+  setDemoDevice,
+  turnOffPush,
+} from '@/api/push'
 import { createPushClient } from '@/utils/pushClient'
 import { browserPushDevice, mockPushDevice } from '@/utils/pushDevice'
 import { pushState } from '@/utils/pushState'
@@ -62,6 +68,13 @@ function openSheet() {
   sheet.value = kinds[state.value] ?? null
 }
 
+/** 이 휴대폰으로 TEST 알림 받기 (관리자) */
+async function setDemo(on) {
+  const { endpoint } = data.saved
+  const res = await setDemoDevice(endpoint, on)
+  if (data.saved?.endpoint === endpoint) client.remember(endpoint, res) // 기다리는 사이에 껐으면 두지 않는다
+}
+
 export function usePushAlerts() {
   return {
     ...client,
@@ -73,5 +86,6 @@ export function usePushAlerts() {
     sheet: readonly(sheet),
     openSheet,
     closeSheet: () => (sheet.value = null),
+    setDemo,
   }
 }

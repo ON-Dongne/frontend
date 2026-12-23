@@ -20,6 +20,10 @@ async function setup(first = '/', startAt = 0) {
       : to.path +
         (to.query && Object.keys(to.query).length ? '?' + new URLSearchParams(to.query) : '')
   const router = {
+    get currentRoute() {
+      return { value: this.resolve(entries[i].current) }
+    },
+    options: { history: { replace: (to) => (entries[i] = { ...entries[i], current: to }) } },
     resolve(to) {
       const [path, search = ''] = full(to).split('?')
       return { path, query: Object.fromEntries(new URLSearchParams(search)), fullPath: full(to) }
@@ -101,4 +105,33 @@ test('제보를 마치면 상세가 두 번 남지 않는다', async () => {
   router.push('/alerts/1/report')
   await nav.closeTo(router, '/alerts/1')
   assert.deepEqual(stack(), ['/', '/alerts/1'])
+})
+
+test('알림으로 앱을 처음 열면 상세 밑에 홈이 깔린다', async () => {
+  const { nav, router, stack } = await setup('/alerts/7?from=push', 3)
+  await nav.settleFromPush(router, '/')
+  assert.deepEqual(stack(), ['/', '/alerts/7'])
+  assert.equal(nav.previousPath(), '/')
+  await nav.goBack(router, '/')
+  assert.deepEqual(stack(), ['/'])
+})
+
+test('수색 중에 알림을 누르면 수색 화면이 아래에 남는다', async () => {
+  const { nav, router, stack } = await setup()
+  router.push('/alerts/1')
+  router.push('/alerts/1/searching')
+  await nav.openFromPush(router, 7)
+  await nav.settleFromPush(router, '/')
+  assert.deepEqual(stack(), ['/', '/alerts/1', '/alerts/1/searching', '/alerts/7'])
+  await nav.goBack(router, '/')
+  assert.deepEqual(stack(), ['/', '/alerts/1', '/alerts/1/searching'])
+})
+
+test('보고 있던 경보의 알림을 누르면 상세가 쌓이지 않는다', async () => {
+  const { nav, router, stack } = await setup()
+  router.push('/alerts/7')
+  await nav.openFromPush(router, 7)
+  assert.deepEqual(stack(), ['/', '/alerts/7?from=push'])
+  await nav.settleFromPush(router, '/')
+  assert.deepEqual(stack(), ['/', '/alerts/7'])
 })

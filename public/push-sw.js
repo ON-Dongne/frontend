@@ -1,3 +1,78 @@
 // 우리 동네 알림을 받아 띄운다 (007 contracts/frontend-push.md 1장). vite.config.js의 importScripts로 sw.js에 붙는다.
-// 아직 보내는 곳이 없다. 받아서 띄우기와 누르기는 경보 알림(US2)과 함께 넣는다
-self.addEventListener('push', () => {})
+// 화면에 적는 글은 서버가 만들어 보낸다. 고치면 src/utils/pushSw.test.js를 함께 본다
+;(() => {
+  const CHECK_MS = 3000
+
+  // 한국 시각 밤 9시부터 아침 7시까지. 늦게 도착해 밤에 뜨는 알림도 소리를 끈다
+  function isNight() {
+    const hour = new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCHours()
+    return hour >= 21 || hour < 7
+  }
+
+  async function shownFor(alertId) {
+    const all = await self.registration.getNotifications()
+    return all.filter((n) => n.data?.app === 'ondongne' && n.data.alertId === alertId)
+  }
+
+  async function show({ title, body }, { kind, alertId, silent }) {
+    // tag로 자리가 바뀌지 않는 휴대폰을 위해 먼저 닫는다
+    for (const n of await shownFor(alertId)) n.close()
+    await self.registration.showNotification(title, {
+      body,
+      tag: `alert-${alertId}`,
+      silent: silent || isNight(),
+      icon: '/pwa-192x192.png',
+      badge: '/push-badge.png',
+      lang: 'ko',
+      data: { app: 'ondongne', kind, alertId },
+    })
+  }
+
+  // 띄우기 직전에 아직 찾는 중인지 확인한다. 실종자 정보는 확인됐을 때만 보인다 (FR-016)
+  async function check(alertId) {
+    try {
+      const res = await fetch(`/api/alerts/${alertId}`, {
+        cache: 'no-store',
+        credentials: 'omit',
+        signal: AbortSignal.timeout(CHECK_MS),
+      })
+      if (res.status === 404) return 'RELEASED'
+      return res.ok && (await res.json()).joinable === true ? 'OPEN' : 'UNSURE'
+    } catch {
+      return 'UNSURE'
+    }
+  }
+
+  async function onAlert(msg) {
+    const now = await check(msg.alertId)
+    if (now === 'OPEN') return show(msg, msg)
+    if (now === 'UNSURE') return show(msg.plain, msg)
+    // 해제된 뒤에 늦게 온 것이라 소리를 내지 않는다
+    return show(msg.released, { ...msg, kind: 'RELEASED', silent: true })
+  }
+
+  self.addEventListener('push', (event) => {
+    const msg = event.data?.json()
+    // 해제와 숨김은 US3에서 받는다
+    if (msg?.kind === 'ALERT') event.waitUntil(onAlert(msg))
+  })
+
+  self.addEventListener('notificationclick', (event) => {
+    const { app, alertId } = event.notification.data ?? {}
+    if (app !== 'ondongne') return
+    event.notification.close()
+    event.waitUntil(open(alertId))
+  })
+
+  // 열린 창은 주소를 바꾸지 않고 앱에 맡긴다. 수색 중이던 위치 기록이 끊기지 않는다 (FR-011)
+  async function open(alertId) {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const found =
+      windows.find((w) => w.focused) ??
+      windows.find((w) => w.visibilityState === 'visible') ??
+      windows[0]
+    if (!found) return self.clients.openWindow(`/alerts/${alertId}?from=push`)
+    found.postMessage({ type: 'OPEN_ALERT', alertId })
+    return found.focus()
+  }
+})()

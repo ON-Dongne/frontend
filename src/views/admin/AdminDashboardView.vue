@@ -20,6 +20,7 @@ import MapAttribution from '@/components/search/MapAttribution.vue'
 import RoadFootprintLayer from '@/components/search/RoadFootprintLayer.vue'
 import AdminReportFeed from '@/components/admin/AdminReportFeed.vue'
 import KpiRow from '@/components/admin/KpiRow.vue'
+import PushCounts from '@/components/admin/PushCounts.vue'
 import SkeletonBar from '@/components/skeleton/SkeletonBar.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 import AdminAlertMap from '@/components/admin/AdminAlertMap.vue'
@@ -381,6 +382,7 @@ onBeforeUnmount(() => {
                 : '15초마다 새로고침 중'
           }}
         </span>
+        <PushCounts :alert-id="Number(selectedAlert.alertId)" />
         <span v-if="alertsFailed" class="state failed" role="status">
           새 목록을 불러오지 못했어요. 곧 다시 불러와요
         </span>
