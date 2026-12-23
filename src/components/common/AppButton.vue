@@ -1,5 +1,5 @@
 <script setup>
-// variant: ink | on | ghost | danger | kakao. href가 있으면 링크(tel:112 등)
+// variant: ink | on | ghost | outline | danger | kakao. href가 있으면 링크(tel:112 등)
 defineProps({
   variant: { type: String, default: 'ink' },
   href: { type: String, default: null },
@@ -48,6 +48,11 @@ defineProps({
 .ghost {
   background: var(--bg);
   color: var(--ink);
+}
+.outline {
+  border: 1.5px solid var(--brand);
+  background: var(--card);
+  color: var(--brand);
 }
 .danger {
   background: var(--danger);

@@ -7,11 +7,13 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { figureSpec, AGE_GROUPS } from '@/utils/appearance3d'
 import { loadOutfit, createOutfit, disposeOutfit } from './mannequin'
+import PersonPhoto from '@/components/alert/PersonPhoto.vue'
 
 const props = defineProps({
   appearance: { type: Object, default: null },
   // missingPerson.age. 0세와 null(미상)을 구분한다 (006 FR-015)
   age: { type: Number, default: null },
+  photoUrl: { type: String, default: null },
 })
 
 const el = ref(null)
@@ -21,6 +23,49 @@ const status = ref('loading')
 const failed = computed(() => status.value === 'svg')
 const bodyUnknown = computed(() => !props.appearance?.bodyType?.level)
 const ageUnknown = computed(() => spec.value.ageUnknown)
+
+// 착의 여섯 항목(키·체형·상의·하의·신발·특징)을 모형 옆 글로 보여 준다 (001 FR-010, FR-016)
+const PENDING_NOTE = { PENDING: '정리하고 있어요', FAILED: '원문을 봐 주세요' }
+const garments = computed(() => {
+  const a = props.appearance
+  const missing = PENDING_NOTE[a?.extractStatus] ?? '문자에 없어요'
+  return [
+    ['상의', a?.top?.text],
+    ['하의', a?.bottom?.text],
+    ['신발', a?.shoes?.text],
+  ].map(([name, text]) => ({ name, text: text || missing, known: Boolean(text) }))
+})
+const noOutfit = computed(() => garments.value.every((g) => !g.known))
+const noOutfitNote = computed(
+  () =>
+    ({
+      PENDING: ['옷차림을 정리하고 있어요.', '먼저 아래 경보 원문을 봐 주세요.'],
+      FAILED: ['옷차림을 읽지 못했어요.', '아래 경보 원문을 봐 주세요.'],
+    })[props.appearance?.extractStatus] ?? [
+      '경보에 옷차림이 없어요.',
+      '모형의 회색은 경보에 없는 부분이에요.',
+    ],
+)
+const heightText = computed(() => props.appearance?.heightCm && `${props.appearance.heightCm}cm`)
+// 세 단계에 맞지 않아도 원문 표현을 그대로 쓴다 (001 clarify Q5)
+const bodyText = computed(() => {
+  const text = props.appearance?.bodyType?.text
+  return text && (text.includes('체형') ? text : `${text} 체형`)
+})
+const features = computed(() => props.appearance?.features || '')
+// 사진 아래 좁은 칸에는 짧은 특징만 두고, 길면 모형 아래에 한 줄로 쓴다
+const shortFeatures = computed(() => (features.value.length <= 8 ? features.value : ''))
+const rows = computed(() =>
+  noOutfit.value
+    ? [
+        ['키', heightText.value],
+        ['체형', bodyText.value],
+        ['특징', features.value],
+      ].filter(([, v]) => v)
+    : shortFeatures.value || !features.value
+      ? []
+      : [['특징', features.value]],
+)
 
 const VIEWS = [
   { key: 'front', label: '앞', angle: 0 },
@@ -403,142 +448,263 @@ onBeforeUnmount(() => stop())
 </script>
 
 <template>
-  <div class="figure">
-    <div class="badges">
-      <span class="badge ref">참고용 착의 모델 <span class="keep">(얼굴 비재현)</span></span>
-      <span v-if="bodyUnknown || ageUnknown" class="unknowns">
-        <span v-if="bodyUnknown" class="badge">체형 미상</span>
-        <span v-if="ageUnknown" class="badge">연령 미상</span>
-      </span>
+  <div>
+    <div class="figure" :class="{ compact: noOutfit }">
+      <div class="left">
+        <PersonPhoto class="photo" :url="photoUrl" />
+        <span class="cap">{{ photoUrl ? '경보에 실린 사진' : '사진 없음' }}</span>
+        <template v-if="!noOutfit">
+          <b v-if="heightText">{{ heightText }}</b>
+          <b v-if="bodyText">{{ bodyText }}</b>
+          <b v-if="shortFeatures">{{ shortFeatures }}</b>
+        </template>
+      </div>
+
+      <div class="model">
+        <div v-if="!failed" ref="el" class="stage"></div>
+        <svg v-else viewBox="0 0 60 120" aria-hidden="true">
+          <circle cx="30" cy="14" r="10" :fill="spec.body" />
+          <rect x="16" y="28" width="28" height="38" rx="6" :fill="spec.top.color" />
+          <rect x="18" y="66" width="10" height="40" rx="4" :fill="spec.bottom.color" />
+          <rect x="32" y="66" width="10" height="40" rx="4" :fill="spec.bottom.color" />
+          <rect x="16" y="106" width="12" height="6" rx="2" :fill="spec.shoes" />
+          <rect x="32" y="106" width="12" height="6" rx="2" :fill="spec.shoes" />
+        </svg>
+      </div>
+
+      <dl v-if="!noOutfit" class="labels">
+        <div v-for="g in garments" :key="g.name" class="garment">
+          <dt>{{ g.name }}</dt>
+          <dd :class="{ unknown: !g.known }">{{ g.text }}</dd>
+        </div>
+      </dl>
     </div>
-    <div v-if="!failed" ref="el" class="stage"></div>
-    <svg v-else viewBox="0 0 60 120" aria-hidden="true">
-      <circle cx="30" cy="14" r="10" :fill="spec.body" />
-      <rect x="16" y="28" width="28" height="38" rx="6" :fill="spec.top.color" />
-      <rect x="18" y="66" width="10" height="40" rx="4" :fill="spec.bottom.color" />
-      <rect x="32" y="66" width="10" height="40" rx="4" :fill="spec.bottom.color" />
-      <rect x="16" y="106" width="12" height="6" rx="2" :fill="spec.shoes" />
-      <rect x="32" y="106" width="12" height="6" rx="2" :fill="spec.shoes" />
-    </svg>
-    <div v-if="!failed" class="views" role="group" aria-label="보는 방향">
-      <button
-        v-for="v in VIEWS"
-        :key="v.key"
-        type="button"
-        :aria-pressed="view === v.key"
-        @click="show(v)"
-      >
-        {{ v.label }}
-      </button>
+
+    <div class="under">
+      <p class="ref">
+        참고용 착의 모델 <span class="keep">(얼굴 비재현)</span>
+        <span v-if="bodyUnknown || ageUnknown" class="unknowns">
+          {{ [bodyUnknown && '체형 미상', ageUnknown && '연령 미상'].filter(Boolean).join(' · ') }}
+        </span>
+      </p>
+      <div v-if="!failed" class="views" role="group" aria-label="보는 방향">
+        <button
+          v-for="v in VIEWS"
+          :key="v.key"
+          type="button"
+          :aria-pressed="view === v.key"
+          @click="show(v)"
+        >
+          {{ v.label }}
+        </button>
+      </div>
     </div>
-    <p class="hint">
-      <template v-if="status === 'loading'">모형을 불러오는 중이에요</template>
-      <template v-else>
-        <template v-if="!failed">드래그하면 돌아가요 · </template>문자에 없는 부분은 회색이에요
-      </template>
+
+    <p v-if="status === 'loading'" class="hint">모형을 불러오는 중이에요</p>
+    <template v-else-if="noOutfit">
+      <p class="note">{{ noOutfitNote[0] }}</p>
+      <p class="hint">{{ noOutfitNote[1] }}</p>
+    </template>
+    <p v-else class="hint">
+      <template v-if="!failed">드래그하면 돌아가요 · </template>문자에 없는 부분은 회색이에요
     </p>
+
+    <dl v-if="rows.length" class="rows">
+      <template v-for="[name, text] in rows" :key="name">
+        <dt>{{ name }}</dt>
+        <dd>{{ text }}</dd>
+      </template>
+    </dl>
   </div>
 </template>
 
 <style scoped>
-/* 스토리보드 v2 S-02: 배지는 왼쪽 위, 앞·옆·뒤 버튼은 오른쪽 위 */
+/* v3 A3: 사진과 키·체형은 왼쪽, 모형은 가운데, 옷 이름은 오른쪽 */
 .figure {
   position: relative;
-  height: 320px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 346px;
+  padding: 12px;
   border-radius: var(--radius-lg);
   /* 다크 모드에서도 검정·남색 옷이 배경에 묻히지 않게 이 영역만 밝은 색을 쓴다 */
   color-scheme: light;
   background: var(--line);
   color: var(--ink);
-  display: grid;
-  place-items: center;
   overflow: hidden;
 }
-.badges {
-  position: absolute;
-  left: 8px;
-  top: 8px;
+.left {
+  position: relative;
   z-index: 1;
-  /* 오른쪽 버튼 세 개와 겹치지 않게 줄을 바꾼다 */
-  max-width: calc(100% - 3 * var(--tap) - 32px);
-  display: grid;
-  justify-items: start;
-  gap: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 30%;
+  font-size: 15px;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
-.badge {
-  padding: 3px 8px;
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--mute);
-  font-size: 12px;
-  line-height: 1.35;
-  word-break: keep-all;
+.photo {
+  width: 100%;
+  aspect-ratio: 3 / 4;
 }
-.unknowns {
+.cap {
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-size: 12px;
+}
+.model {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.stage {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.model svg {
+  height: 80%;
+}
+.labels {
+  position: relative;
+  z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  width: 29%;
+  margin: 0;
+  padding: 64px 0 4px;
+  pointer-events: none;
+}
+.garment {
+  position: relative;
+}
+/* 모형에서 이름으로 이어지는 선. 체형마다 끝점이 달라 짧게 둔다 */
+.garment::before {
+  content: '';
+  position: absolute;
+  right: calc(100% + 4px);
+  top: 12px;
+  width: 18px;
+  height: 2px;
+  background: var(--mute);
+}
+.garment dt,
+.rows dt {
+  color: var(--mute);
+  font-size: 13px;
+}
+.garment dt {
+  color: var(--ink);
+  font-size: 12px;
+}
+.garment dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.garment .unknown {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* 옷 정보가 없으면 사진을 크게, 회색 모형을 작게 둔다 (v3 나안) */
+.compact {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+.compact .left {
+  width: 64%;
+}
+.compact .photo {
+  aspect-ratio: auto;
+  height: 220px;
+  background: var(--line);
+}
+.compact .cap {
+  color-scheme: light dark;
+  color: var(--mute);
+}
+.compact .model {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  height: 220px;
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
 }
 .ref {
-  background: var(--ink);
-  color: var(--card);
+  margin: 0;
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: keep-all;
 }
 .keep {
   white-space: nowrap;
 }
-.stage {
-  position: absolute;
-  /* 모형은 가운데라 양 모서리의 배지·버튼과 겹치지 않는다. 아래 안내 문구에는 발이 가리지 않게 비운다 */
-  inset: 52px 0 30px;
-  touch-action: pan-y;
-  cursor: grab;
-}
-.figure svg {
-  height: 60%;
-  margin-top: 30px;
+.unknowns {
+  display: block;
 }
 .views {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  z-index: 1;
+  flex: none;
   display: flex;
   gap: 4px;
 }
 .views button {
-  min-width: var(--tap);
+  min-width: 46px;
   min-height: var(--tap);
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 10px;
-  background: var(--card);
-  color: var(--mute);
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 700;
   cursor: pointer;
 }
 .views button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--card);
-  font-weight: 700;
+  background: var(--on);
+  color: var(--on-fg);
 }
 .views button:focus-visible {
   outline: 2px solid var(--on);
   outline-offset: 2px;
 }
+.note {
+  margin: 10px 0 0;
+  font-weight: 700;
+}
 .hint {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 6px;
-  margin: 0 auto;
-  width: fit-content;
-  max-width: calc(100% - 16px);
-  padding: 2px 10px;
-  border-radius: 99px;
-  background: var(--card);
-  color: var(--ink);
+  margin: 4px 0 0;
+  color: var(--mute);
   font-size: 12px;
-  line-height: 1.4;
-  text-align: center;
-  pointer-events: none;
+}
+.rows {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 12px 0 0;
+}
+.rows dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 </style>

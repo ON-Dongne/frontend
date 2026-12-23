@@ -1,121 +1,148 @@
 <script setup>
 // 홈 경보 카드 (001 FR-013). 목록 응답(contracts/alerts.md)은 진행 중 경보만 담는다.
-// 사진이 없거나 불러오지 못하면 대체 이미지, 위치 없이 불러온 목록은 거리를 숨긴다.
-import { ref, computed, watch } from 'vue'
+// featured면 맨 앞 경보를 크게, 아니면 한 줄로 보인다. 위치 없이 불러온 목록은 거리를 숨긴다.
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import AppTag from '@/components/common/AppTag.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 import SourceBadge from '@/components/alert/SourceBadge.vue'
-import { personLabel, timeAgo } from '@/utils/format'
+import PersonPhoto from '@/components/alert/PersonPhoto.vue'
+import { personLabel, timeAgo, distanceText } from '@/utils/format'
 import { precisionBadge } from '@/utils/coordPrecision'
 
-const PLACEHOLDER = '/images/person-placeholder.svg'
-
-const props = defineProps({ alert: { type: Object, required: true } })
-
-const photoFailed = ref(false)
-watch(
-  () => props.alert.missingPerson?.photoUrl,
-  () => (photoFailed.value = false),
-)
-
-const photo = computed(() => {
-  const url = props.alert.missingPerson?.photoUrl
-  return url && !photoFailed.value ? url : PLACEHOLDER
+const props = defineProps({
+  alert: { type: Object, required: true },
+  featured: { type: Boolean, default: false },
 })
+
 const tags = computed(() => props.alert.appearanceTags ?? [])
-const outfitNote = computed(() => {
-  if (tags.value.length) return ''
-  return props.alert.extractStatus === 'PENDING' ? '인상착의 정리 중' : '인상착의 미상'
-})
+const place = computed(() =>
+  [
+    props.alert.lastSeenAddr || '장소 미상',
+    props.alert.distanceKm != null && distanceText(props.alert.distanceKm),
+    precisionBadge(props.alert.coordPrecision),
+  ]
+    .filter(Boolean)
+    .join(' · '),
+)
+const OUTFIT_NOTE = { PENDING: '옷차림을 정리하고 있어요', FAILED: '옷차림은 경보 원문에서 봐 주세요' }
+const outfitNote = computed(
+  () => OUTFIT_NOTE[props.alert.extractStatus] ?? '경보에 옷차림이 없어요',
+)
 </script>
 
 <template>
-  <RouterLink :to="{ name: 'alert-detail', params: { id: alert.alertId } }" class="card item">
-    <img
-      class="photo"
-      :src="photo"
-      alt="실종자 사진"
-      width="64"
-      height="64"
-      @error="photoFailed = true"
-    />
+  <RouterLink
+    :to="{ name: 'alert-detail', params: { id: alert.alertId } }"
+    :class="featured ? 'card featured' : 'item'"
+  >
+    <PersonPhoto class="photo" :url="alert.missingPerson?.photoUrl" />
     <div class="body">
       <div class="head">
         <b class="name">{{ personLabel(alert.missingPerson) }}</b>
         <TestBadge v-if="alert.isTest" />
-        <span class="sub when">{{ timeAgo(alert.issuedAt) }}</span>
+        <SourceBadge v-else :sources="alert.sources" />
       </div>
-      <p class="sub place">{{ alert.lastSeenAddr || '장소 미상' }}</p>
-      <div class="tags">
-        <SourceBadge v-if="!alert.isTest" :sources="alert.sources" />
-        <AppTag v-if="alert.distanceKm != null">{{ alert.distanceKm }}km</AppTag>
-        <AppTag v-if="precisionBadge(alert.coordPrecision)">
-          {{ precisionBadge(alert.coordPrecision) }}
-        </AppTag>
-        <AppTag v-for="t in tags" :key="t" tone="ok">{{ t }}</AppTag>
-        <span v-if="outfitNote" class="sub">{{ outfitNote }}</span>
-      </div>
+      <p class="place">{{ place }}</p>
+      <p v-if="featured" class="sub">{{ timeAgo(alert.issuedAt) }} 발령</p>
+      <ul v-if="featured && tags.length" class="outfit">
+        <li v-for="t in tags" :key="t">{{ t }}</li>
+      </ul>
+      <p v-else class="outfit-line">{{ tags.length ? tags.join(' · ') : outfitNote }}</p>
     </div>
+    <span v-if="featured" class="cta">옷차림 보기</span>
+    <span v-else class="arrow" aria-hidden="true">›</span>
   </RouterLink>
 </template>
 
 <style scoped>
-.item {
-  display: flex;
+.item,
+.featured {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 12px;
-  align-items: flex-start;
-  min-height: var(--tap);
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+.item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.item:focus-visible,
+.featured:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
+}
+.featured {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  padding: 12px;
 }
 .photo {
-  flex: none;
-  width: 64px;
-  height: 64px;
-  border-radius: 12px;
-  object-fit: cover;
-  background: var(--bg);
+  width: 56px;
+  height: 56px;
 }
-.body {
-  flex: 1;
-  min-width: 0;
+.featured .photo {
+  width: 96px;
+  height: 120px;
 }
 .head {
   display: flex;
   align-items: flex-start;
+  justify-content: space-between;
   gap: 6px;
 }
 /* 이름이 길어도 성별·나이가 말줄임으로 잘리지 않게 줄을 바꾼다 (FR-024) */
 .name {
   min-width: 0;
+  font-size: 15px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.head :deep(.test) {
+.featured .name {
+  font-size: 17px;
+}
+.head :deep(.test),
+.head :deep(.source) {
   flex: none;
+  max-width: 50%;
   margin-top: 1px;
 }
-.when {
-  flex: none;
-  margin-left: auto;
-  line-height: 1.6;
-  white-space: nowrap;
+.place,
+.outfit-line {
+  margin: 2px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .place {
-  margin-top: 2px;
+  color: var(--mute);
+}
+.featured .place {
+  font-size: 14px;
+  color: var(--ink);
+}
+.outfit {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 8px;
+.cta {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  min-height: var(--tap);
+  border-radius: var(--radius);
+  background: var(--on);
+  color: var(--on-fg);
+  font-weight: 700;
 }
-/* AppTag는 한 줄이 기본이라 긴 착의 문구가 카드 밖으로 넘친다. 카드 안에서만 줄을 바꾼다 (FR-024) */
-.tags :deep(.tag) {
-  max-width: 100%;
-  border-radius: 12px; /* 한 줄일 때는 알약 모양 그대로, 두 줄이면 둥근 사각형 */
-  white-space: normal;
-  overflow-wrap: anywhere;
+.arrow {
+  color: var(--mute);
+  font-size: 22px;
 }
 </style>

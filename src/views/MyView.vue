@@ -1,42 +1,39 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch, onMounted } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { getMe, getMySearches } from '@/api/users'
 import { getAlerts } from '@/api/alerts'
 import { useUserStore } from '@/stores/user'
 import { useSearchStore } from '@/stores/search'
-import { monthDay, clockTime, personLabel } from '@/utils/format'
+import { monthDay, clockTime, personLabel, durationText, metersText } from '@/utils/format'
+import { savePendingAction } from '@/utils/pendingAction'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 
 const router = useRouter()
 const user = useUserStore()
 const search = useSearchStore()
 
-const loading = ref(true)
+// 카카오 로그인은 페이지를 떠났다 돌아오므로, 돌아올 곳을 마이로 남겨 둔다
+function loginHere() {
+  savePendingAction({ type: 'ROUTE', to: '/my' })
+  user.openLoginSheet()
+}
+
+// 통신 오류로 로그인 확인이 미뤄진 때는 로그인 전으로 보지 않는다
+const guest = computed(() => !user.isAuthenticated && !user.authPendingOffline)
+const loading = ref(!guest.value)
 const loadError = ref('')
 const history = ref(null)
 const activeAlertsById = ref(new Map())
 
-function formatDuration(seconds = 0) {
-  const sec = Math.max(0, Number(seconds))
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s = sec % 60
-  if (h > 0) return `${h}시간 ${m}분`
-  if (m > 0) return `${m}분 ${s}초`
-  return `${s}초`
-}
-
-function formatDistance(meters = 0) {
-  const m = Math.max(0, Number(meters))
-  if (m >= 1000) return `${(m / 1000).toFixed(2)}km`
-  return `${m}m`
-}
-
-const totalDistanceLabel = computed(() => formatDistance(history.value?.totalDistanceM ?? 0))
+const totalDistanceLabel = computed(() => metersText(history.value?.totalDistanceM ?? 0))
+// 서버가 파기됐다고 알린 기록만 지운 길로 센다
+const purgedCount = computed(
+  () => (history.value?.items ?? []).filter((i) => i.displayStatus === 'PURGED').length,
+)
+const keptCount = computed(() => (history.value?.items ?? []).length - purgedCount.value)
 
 const viewItems = computed(() => {
   const items = history.value?.items ?? []
@@ -71,13 +68,17 @@ const viewItems = computed(() => {
     }
 
     // PURGED 또는 alertId 없음 또는 활성 경보 목록 미일치: 식별 정보 완전 차단 (FR-024)
+    const purged = item.displayStatus === 'PURGED'
     return {
       ...item,
       kind: 'PURGED',
       to: null,
-      title: '동선 파기됨',
-      subtitle: '',
-      tagLabel: '동선 파기됨',
+      title: purged || released ? '경보가 해제됐어요' : '볼 수 없는 경보예요',
+      subtitle: purged
+        ? '지나온 길과 실종자 정보를 지웠어요. 날짜와 거리만 남아요.'
+        : '실종자 정보는 더 보이지 않아요. 날짜와 거리만 남아요.',
+      // 파기가 끝났거나 해제된 기록만 "동선 파기됨". 목록에서만 빠진 기록은 위 통계처럼 아직 남아 있는 길이다
+      tagLabel: purged || released ? '동선 파기됨' : '종료',
       tagTone: 'muted',
     }
   })
@@ -118,21 +119,38 @@ async function logout() {
   await user.logout(router)
 }
 
-onMounted(loadMyData)
+onMounted(() => {
+  if (!guest.value) loadMyData()
+})
+// 소개 화면에서 로그인을 마치면 바로 기록을 불러온다
+watch(
+  () => user.isAuthenticated,
+  (yes) => {
+    if (yes && !loading.value) loadMyData()
+  },
+)
 </script>
 
 <template>
-  <PageHeader title="마이">
-    <template #right>
-      <span class="sub">{{ user.me?.nickname || '이웃' }}</span>
-    </template>
-  </PageHeader>
+  <section v-if="guest" class="guest">
+    <div class="intro">
+      <h1>로그인하면 볼 수 있어요</h1>
+      <ul>
+        <li>참여한 수색과 거리</li>
+        <li>참여한 경보가 해제됐는지</li>
+        <li>내 이동 기록이 지워졌는지</li>
+      </ul>
+    </div>
+    <AppButton variant="on" @click="loginHere">로그인하기</AppButton>
+    <AppButton variant="ghost" @click="router.push({ name: 'home' })">주변 경보 보기</AppButton>
+  </section>
 
-  <StatePanel v-if="loading" variant="loading" title="불러오는 중…" />
+  <StatePanel v-else-if="loading" variant="loading" heading-tag="h1" title="불러오는 중…" />
 
   <StatePanel
     v-else-if="loadError"
     variant="error"
+    heading-tag="h1"
     title="기록을 불러오지 못했어요"
     :description="loadError"
   >
@@ -140,16 +158,21 @@ onMounted(loadMyData)
   </StatePanel>
 
   <template v-else-if="history">
-    <section class="card stats" aria-label="누적 수색 요약">
-      <div class="stat-item">
-        <div class="big">{{ history.totalCompletedCount ?? 0 }}회</div>
-        <p class="sub">수색 완료</p>
-      </div>
-      <div class="stat-item">
-        <div class="big">{{ totalDistanceLabel }}</div>
-        <p class="sub">누적 이동 거리</p>
-      </div>
+    <section class="promise">
+      <h1>경보가 해제되면 지나온 길을 지워요</h1>
+      <p>남아 있는 내 길 {{ keptCount }}건 · 지운 길 {{ purgedCount }}건</p>
     </section>
+
+    <dl class="stats" aria-label="누적 수색 요약">
+      <div>
+        <dt>수색</dt>
+        <dd>{{ history.totalCompletedCount ?? 0 }}회</dd>
+      </div>
+      <div>
+        <dt>걸은 거리</dt>
+        <dd>{{ totalDistanceLabel }}</dd>
+      </div>
+    </dl>
 
     <h2 class="section-title">수색 기록</h2>
 
@@ -160,116 +183,125 @@ onMounted(loadMyData)
       description="수색에 참여하고 종료하면 이곳에 횟수와 거리가 기록됩니다."
     />
 
-    <ul v-else class="history-list">
-      <li v-for="item in viewItems" :key="item.sessionId" class="history-item">
-        <RouterLink v-if="item.to" :to="item.to" class="history-row interactive">
-          <div class="row-main">
-            <span class="row-title">{{ item.title }}</span>
-            <span v-if="item.subtitle" class="sub row-sub">{{ item.subtitle }}</span>
-            <span class="sub row-meta">
-              {{ monthDay(item.startedAt) }} {{ clockTime(item.startedAt) }},
-              {{ formatDuration(item.durationSeconds) }},
-              {{ formatDistance(item.distanceM) }}
-            </span>
+    <ul v-else class="history">
+      <li v-for="item in viewItems" :key="item.sessionId">
+        <component :is="item.to ? RouterLink : 'div'" :to="item.to ?? undefined" class="card">
+          <div class="head">
+            <b>{{ item.title }}</b>
+            <AppTag :tone="item.tagTone">{{ item.tagLabel }}</AppTag>
           </div>
-          <AppTag :tone="item.tagTone">{{ item.tagLabel }}</AppTag>
-        </RouterLink>
-
-        <div v-else class="history-row purged">
-          <div class="row-main">
-            <span class="row-title muted-text">{{ item.title }}</span>
-            <span class="sub row-meta">
-              {{ monthDay(item.startedAt) }} {{ clockTime(item.startedAt) }},
-              {{ formatDuration(item.durationSeconds) }},
-              {{ formatDistance(item.distanceM) }}
-            </span>
-          </div>
-          <span class="purged-tag">{{ item.tagLabel }}</span>
-        </div>
+          <p v-if="item.subtitle">{{ item.subtitle }}</p>
+          <p class="sub">
+            {{ monthDay(item.startedAt) }} {{ clockTime(item.startedAt) }} ·
+            {{ durationText(item.durationSeconds) }} · {{ metersText(item.distanceM) }}
+          </p>
+        </component>
       </li>
     </ul>
+
+    <AppButton variant="on" @click="router.push({ name: 'home' })">가까운 경보 보기</AppButton>
   </template>
 
-  <AppButton variant="ghost" class="mt logout-btn" @click="logout">로그아웃</AppButton>
+  <button v-if="!guest" type="button" class="back logout" @click="logout">로그아웃</button>
 </template>
 
 <style scoped>
+.guest {
+  padding-top: 12dvh;
+}
+.intro {
+  margin-bottom: 18px;
+  padding: 20px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+.intro h1 {
+  margin: 0 0 14px;
+  font-size: 20px;
+}
+.intro ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+.intro li::marker {
+  color: var(--accent);
+}
+.promise {
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--okbg);
+}
+.promise h1 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.promise p {
+  margin: 0;
+  color: var(--ok);
+  font-weight: 700;
+}
 .stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
 }
-.stat-item .big {
-  font-size: 26px;
-  line-height: 1.2;
+.stats dt {
+  color: var(--mute);
+  font-size: 13px;
+}
+.stats dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 .section-title {
+  margin: 20px 0 8px;
   font-size: 16px;
-  font-weight: 700;
-  margin: 18px 0 8px;
 }
-.history-list {
-  list-style: none;
+.history {
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--line);
+  list-style: none;
 }
-.history-item {
-  border-bottom: 1px solid var(--line);
+.history p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
-.history-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: var(--tap);
-  padding: 12px 4px;
-  color: inherit;
-  text-decoration: none;
+.history .sub {
+  font-size: 13px;
 }
-.history-row.interactive:focus-visible {
+.history a:focus-visible {
   outline: 2px solid var(--on);
-  outline-offset: -2px;
-  border-radius: 8px;
+  outline-offset: 2px;
 }
-.history-row.purged {
-  cursor: default;
-}
-.row-main {
+.head {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
-.row-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.muted-text {
-  color: var(--mute);
-}
-.row-sub,
-.row-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.purged-tag {
-  display: inline-block;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 99px;
+.head :deep(.muted) {
   background: var(--bg);
   color: var(--mute);
-  white-space: nowrap;
-  flex-shrink: 0;
 }
-.logout-btn {
-  border: 1px solid var(--line);
+.logout {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 8px;
+  color: var(--mute);
+  font-size: 14px;
+}
+.logout:focus-visible {
+  outline: 2px solid var(--on);
 }
 </style>

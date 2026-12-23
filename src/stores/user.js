@@ -119,7 +119,7 @@ export const useUserStore = defineStore('user', () => {
     me.value = null
     authPendingOffline.value = false
     useSearchStore().abortActiveForAuthLoss()
-    openLoginSheet('로그인이 만료되었습니다. 다시 로그인해 주세요.')
+    openLoginSheet('다시 로그인해 주세요')
   }
 
   async function logout(router = null) {

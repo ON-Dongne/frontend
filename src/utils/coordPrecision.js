@@ -11,6 +11,11 @@ export const PRECISION_TEXT = {
   NONE: '위치 정보 없음',
 }
 
+// 지도 점 옆 이름표. 대략 위치는 시군구 중심이라 목격 지점이라고 부르지 않는다
+export function lastSeenCaption(precision) {
+  return precision === 'REGION' ? '대략 위치' : '마지막 목격'
+}
+
 // 시민 카드·상세 꼬리표. 정확한 좌표(EXACT)는 따로 적지 않는다
 export function precisionBadge(precision) {
   if (precision === 'REGION') return '대략 위치'

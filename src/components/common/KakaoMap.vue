@@ -1,6 +1,7 @@
 <script setup>
 // 카카오 지도. SDK를 못 불러오면(키 없음·도메인 미등록·오프라인) 회색 지도와 slot 내용을 대신 보여준다.
-// markers: [{ lat, lng, type: 'alert' | 'me', alertId?, label? }]
+// markers: [{ lat, lng, type: 'alert' | 'me' | 'seen', alertId?, label?, caption? }]
+//   caption은 점 옆에 붙는 이름표("마지막 목격")
 //   alertId가 있으면 누를 수 있는 핀이 되고, 누르면 select-marker로 alertId를 알린다. label은 화면 낭독기용 이름
 // zones: ZONES 행 (centerLat, centerLng, sizeM, searcherCount) → 사각형으로 그린다
 // pick: 지도를 누르면 { lat, lng }
@@ -32,6 +33,7 @@ const COLOR = {
   ok: CANVAS_TOKENS.OK,
   go: CANVAS_TOKENS.GO,
   me: CANVAS_TOKENS.ME,
+  seen: 'var(--accent)', // HTML 오버레이에만 쓰므로 CSS 변수를 그대로 쓴다
 }
 const zoneFill = (n) =>
   n === 0 ? [CANVAS_TOKENS.WHITE, 0.35] : n < 3 ? [COLOR.go, 0.45] : [COLOR.ok, 0.45]
@@ -39,7 +41,7 @@ const zoneFill = (n) =>
 const latLng = (p) => new kakao.maps.LatLng(p.lat, p.lng)
 
 function dot(type) {
-  const color = type === 'me' ? COLOR.me : COLOR.on
+  const color = { me: COLOR.me, seen: COLOR.seen }[type] ?? COLOR.on
   const size = type === 'me' ? 14 : 18
   return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid ${CANVAS_TOKENS.WHITE};box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`
 }
@@ -53,6 +55,23 @@ function pinButton(m) {
   button.innerHTML = dot(m.type)
   button.addEventListener('click', () => emit('select-marker', m.alertId))
   return button
+}
+
+// 이름표는 점의 오른쪽에 따로 붙여 점이 좌표의 가운데에 그대로 있게 한다
+function captioned(m) {
+  const box = document.createElement('div')
+  box.className = 'captioned'
+  box.innerHTML = dot(m.type)
+  const text = document.createElement('span')
+  text.className = `caption caption-${m.type}`
+  text.textContent = m.caption
+  box.append(text)
+  return box
+}
+
+function markerContent(m) {
+  if (m.alertId != null) return pinButton(m)
+  return m.caption ? captioned(m) : dot(m.type)
 }
 
 function draw() {
@@ -102,7 +121,7 @@ function draw() {
       new kakao.maps.CustomOverlay({
         map,
         position: latLng(m),
-        content: m.alertId == null ? dot(m.type) : pinButton(m),
+        content: markerContent(m),
         clickable: m.alertId != null, // 핀을 눌렀을 때 지도 클릭(pick)까지 일어나지 않게 한다
         zIndex: m.alertId == null ? 3 : 4,
       }),
@@ -185,6 +204,26 @@ onBeforeUnmount(() => {
 .map :deep(.pin:focus-visible) {
   outline: 2px solid var(--on);
   outline-offset: -6px;
+}
+.map :deep(.captioned) {
+  position: relative;
+}
+.map :deep(.caption) {
+  position: absolute;
+  left: calc(100% + 4px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: var(--on);
+  color: var(--on-fg);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.map :deep(.caption-seen) {
+  background: var(--accent);
+  color: var(--kakao-ink);
 }
 .label {
   position: absolute;

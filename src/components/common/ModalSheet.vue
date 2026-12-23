@@ -31,11 +31,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="open" class="backdrop" @click.self="emit('close')">
-    <section class="sheet" role="dialog" aria-modal="true" :aria-label="label">
-      <slot />
-    </section>
-  </div>
+  <!-- 하단 고정 버튼처럼 z-index가 낮은 자리에서 열어도 화면 맨 위에 뜨게 body로 옮긴다 -->
+  <Teleport to="body">
+    <div v-if="open" class="backdrop" @click.self="emit('close')">
+      <section class="sheet" role="dialog" aria-modal="true" :aria-label="label">
+        <slot />
+      </section>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>

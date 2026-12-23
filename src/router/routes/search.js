@@ -28,6 +28,6 @@ export const searchRoutes = [
     path: 'my',
     name: 'my',
     component: () => import('@/views/MyView.vue'),
-    meta: { tab: true, requiresAuth: true },
+    meta: { tab: true }, // 로그인 전에는 무엇을 볼 수 있는지 소개한다
   },
 ]

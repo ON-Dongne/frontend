@@ -28,7 +28,7 @@ router.beforeEach(async (to, from) => {
 
   if (to.meta.requiresAuth && !user.isAuthenticated && !user.authPendingOffline) {
     savePendingAction({ type: 'ROUTE', to: to.fullPath })
-    user.openLoginSheet('로그인이 필요한 화면입니다.')
+    user.openLoginSheet('로그인하면 볼 수 있어요')
     return from.matched.length === 0 ? { name: 'home' } : false
   }
 

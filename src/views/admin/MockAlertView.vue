@@ -5,7 +5,7 @@ import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import { createMockAlert, recreateSeed } from '@/api/admin'
 import { getAlert } from '@/api/alerts'
 import { addressOf } from '@/utils/kakaoMap'
-import { GENDER } from '@/utils/format'
+import { GENDER, missingAtText } from '@/utils/format'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 
@@ -31,6 +31,17 @@ const FIELD_MESSAGE = {
   age: { OUT_OF_RANGE: '0부터 120까지 넣을 수 있어요.' },
 }
 
+// 시연 예시. 옷 색이 서로 뚜렷하게 다르고 키·체형이 다 적혀 3D 모형에서 잘 드러난다
+const EXAMPLE = {
+  position: START,
+  lastSeenAddr: '역삼공원 정문',
+  rawMessage:
+    '[실종경보] 역삼공원 정문 인근에서 배회 중 실종된 김○○ 씨(남, 78세)를 찾습니다. 175cm, 통통한 체형, 빨간 후드티, 청바지, 검정 운동화, 흰머리. 보신 분은 112로 신고 바랍니다.',
+  nameMasked: '김○○',
+  gender: 'M',
+  age: 78,
+}
+
 const blank = () => ({
   position: null,
   lastSeenAddr: '',
@@ -43,6 +54,8 @@ const blank = () => ({
 const form = reactive(blank())
 const photo = ref(null)
 const photoInput = ref(null)
+const whenOpen = ref(false)
+const personOpen = ref(false)
 const errors = reactive({})
 const notice = ref('')
 const sending = ref(false)
@@ -54,7 +67,22 @@ let pollTimer = null
 let pollRun = 0
 let pickRun = 0
 
-const markers = computed(() => (form.position ? [{ ...form.position, type: 'alert' }] : []))
+const markers = computed(() =>
+  form.position ? [{ ...form.position, type: 'alert', caption: '마지막 목격' }] : [],
+)
+const whenText = computed(() =>
+  form.missingAt ? missingAtText({ missingAt: new Date(form.missingAt) }) : '',
+)
+const personText = computed(() =>
+  [
+    form.nameMasked.trim(),
+    GENDER[form.gender],
+    form.age !== '' && form.age != null && `${form.age}세`,
+    photo.value && '사진 1장',
+  ]
+    .filter(Boolean)
+    .join(' · '),
+)
 const rows = computed(() => {
   const a = result.value?.appearance
   return [
@@ -68,6 +96,8 @@ const rows = computed(() => {
 })
 
 function setError(field, reason) {
+  if (field === 'missingAt') whenOpen.value = true
+  if (['nameMasked', 'gender', 'age', 'photo'].includes(field)) personOpen.value = true
   errors[field] = FIELD_MESSAGE[field]?.[reason] ?? REASON[reason] ?? REASON.INVALID_FORMAT
 }
 
@@ -114,14 +144,14 @@ function showServerError(e) {
     setError(['lastSeenLat', 'lastSeenLng'].includes(name) ? 'position' : name, reason)
   }
   notice.value = Object.keys(errors).length
-    ? '발령하지 않았어요. 표시된 항목을 확인해 주세요.'
-    : (e.message ?? '발령하지 못했어요. 잠시 후 다시 시도해 주세요.')
+    ? '보내지 않았어요. 표시된 항목을 확인해 주세요.'
+    : (e.message ?? '보내지 못했어요. 잠시 후 다시 시도해 주세요.')
 }
 
 async function issue() {
   if (sending.value) return
   if (!check()) {
-    notice.value = '발령하지 않았어요. 표시된 항목을 확인해 주세요.'
+    notice.value = '보내지 않았어요. 표시된 항목을 확인해 주세요.'
     return
   }
   sending.value = true
@@ -150,11 +180,21 @@ async function issue() {
   }
 }
 
+// 한 시간 전에 실종된 것으로 채운다. datetime-local은 기기 시각을 그대로 받는다
+function fillExample() {
+  reset()
+  const at = new Date(Date.now() - 60 * 60000)
+  at.setMinutes(at.getMinutes() - at.getTimezoneOffset())
+  Object.assign(form, { ...EXAMPLE, position: { ...START }, missingAt: at.toISOString().slice(0, 16) })
+}
+
 function reset() {
   pickRun++
   Object.assign(form, blank())
   photo.value = null
   if (photoInput.value) photoInput.value.value = ''
+  whenOpen.value = false
+  personOpen.value = false
   clearErrors()
 }
 
@@ -214,23 +254,39 @@ onBeforeUnmount(stopPolling)
 </script>
 
 <template>
-  <h1 class="ttl">모의 경보 발령 <TestBadge /></h1>
-  <p class="sub">
-    시연·개발용 경보를 만들어요. 시민 화면에는 TEST 표시가 붙고, 알림은 보내지 않아요.
-  </p>
-
   <div class="cols">
-    <form class="panel" novalidate @submit.prevent="issue">
+    <form novalidate @submit.prevent="issue">
+      <div class="head">
+        <h1 class="ttl">모의 경보 보내기 <TestBadge /></h1>
+        <button type="button" class="example" :disabled="sending" @click="fillExample">
+          시연 예시 채우기
+        </button>
+      </div>
+
       <section>
-        <h2 id="where">마지막 목격 지점 <em>필수</em></h2>
-        <KakaoMap
-          :center="START"
-          :level="4"
-          :height="240"
-          label="지도를 눌러 지점을 찍어 주세요"
-          :markers="markers"
-          @pick="pick"
-        />
+        <label class="field">
+          <span class="label">경보 문자 원문 <em>필수</em></span>
+          <textarea
+            v-model="form.rawMessage"
+            rows="4"
+            class="box"
+            maxlength="1000"
+            placeholder="재난문자처럼 적어 주세요. 키·체형·옷차림은 이 글에 적힌 것만 뽑아요"
+            :aria-invalid="!!errors.rawMessage"
+            aria-describedby="err-raw"
+          ></textarea>
+          <small v-if="errors.rawMessage" id="err-raw" class="err-msg">{{
+            errors.rawMessage
+          }}</small>
+        </label>
+      </section>
+
+      <section>
+        <div class="map-head">
+          <h2>마지막 목격 위치 <em>필수</em></h2>
+          <span class="sub">지도를 눌러 고를 수 있어요</span>
+        </div>
+        <KakaoMap :center="START" :level="4" :height="220" :markers="markers" @pick="pick" />
         <p v-if="errors.position" class="err-msg" role="alert">{{ errors.position }}</p>
         <label class="field">
           <span>장소 설명 <em>필수</em></span>
@@ -248,105 +304,112 @@ onBeforeUnmount(stopPolling)
         </label>
       </section>
 
-      <section>
-        <h2>경보 내용</h2>
-        <label class="field">
-          <span>경보 원문 <em>필수</em></span>
-          <textarea
-            v-model="form.rawMessage"
-            rows="4"
-            class="box"
-            maxlength="1000"
-            placeholder="재난문자처럼 적어 주세요. 키·체형·옷차림은 이 글에 적힌 것만 뽑아요"
-            :aria-invalid="!!errors.rawMessage"
-            aria-describedby="err-raw"
-          ></textarea>
-          <small v-if="errors.rawMessage" id="err-raw" class="err-msg">{{
-            errors.rawMessage
-          }}</small>
-        </label>
-        <label class="field">
-          <span>실종 일시 <em>필수</em></span>
-          <input
-            v-model="form.missingAt"
-            type="datetime-local"
-            class="box short"
-            :aria-invalid="!!errors.missingAt"
-            aria-describedby="err-missing"
-          />
-          <small v-if="errors.missingAt" id="err-missing" class="err-msg">{{
-            errors.missingAt
-          }}</small>
-        </label>
-      </section>
-
-      <section>
-        <h2>실종자 정보 <small>선택. 비워 두면 미상으로 보여요</small></h2>
-        <div class="person">
+      <section class="fold">
+        <div class="fold-head">
+          <span class="sub">본 때 <em>필수</em></span>
+          <b :class="{ unknown: !whenText }">{{ whenText || '아직 넣지 않았어요' }}</b>
+          <button type="button" :aria-expanded="whenOpen" @click="whenOpen = !whenOpen">
+            {{ whenOpen ? '접기' : '고치기' }}
+          </button>
+        </div>
+        <template v-if="whenOpen">
           <label class="field">
-            <span>가린 이름</span>
+            <span>실종 일시 <em>필수</em></span>
             <input
-              v-model="form.nameMasked"
-              class="box"
-              maxlength="20"
-              placeholder="김○○"
-              :aria-invalid="!!errors.nameMasked"
-              aria-describedby="err-name"
+              v-model="form.missingAt"
+              type="datetime-local"
+              class="box short"
+              :aria-invalid="!!errors.missingAt"
+              aria-describedby="err-missing"
             />
-            <small v-if="errors.nameMasked" id="err-name" class="err-msg">{{
-              errors.nameMasked
+            <small v-if="errors.missingAt" id="err-missing" class="err-msg">{{
+              errors.missingAt
             }}</small>
           </label>
+        </template>
+      </section>
+
+      <section class="fold">
+        <div class="fold-head">
+          <span class="sub">실종자 정보</span>
+          <b :class="{ unknown: !personText }">{{ personText || '비워 두면 미상으로 보여요' }}</b>
+          <button type="button" :aria-expanded="personOpen" @click="personOpen = !personOpen">
+            {{ personOpen ? '접기' : '고치기' }}
+          </button>
+        </div>
+        <!-- 고른 사진 파일이 남아 있도록 없애지 않고 숨긴다 -->
+        <div v-show="personOpen">
+          <div class="person">
+            <label class="field">
+              <span>가린 이름</span>
+              <input
+                v-model="form.nameMasked"
+                class="box"
+                maxlength="20"
+                placeholder="김○○"
+                :aria-invalid="!!errors.nameMasked"
+                aria-describedby="err-name"
+              />
+              <small v-if="errors.nameMasked" id="err-name" class="err-msg">{{
+                errors.nameMasked
+              }}</small>
+            </label>
+            <label class="field">
+              <span>성별</span>
+              <select v-model="form.gender" class="box">
+                <option value="">미상</option>
+                <option v-for="(label, key) in GENDER" :key="key" :value="key">{{ label }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>나이</span>
+              <input
+                v-model.number="form.age"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="120"
+                class="box"
+                :aria-invalid="!!errors.age"
+                aria-describedby="err-age"
+              />
+              <small v-if="errors.age" id="err-age" class="err-msg">{{ errors.age }}</small>
+            </label>
+          </div>
           <label class="field">
-            <span>성별</span>
-            <select v-model="form.gender" class="box">
-              <option value="">미상</option>
-              <option v-for="(label, key) in GENDER" :key="key" :value="key">{{ label }}</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>나이</span>
+            <span>사진 (JPEG·PNG·WebP, 5MB 이하)</span>
             <input
-              v-model.number="form.age"
-              type="number"
-              inputmode="numeric"
-              min="0"
-              max="120"
+              ref="photoInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
               class="box"
-              :aria-invalid="!!errors.age"
-              aria-describedby="err-age"
+              :aria-invalid="!!errors.photo"
+              aria-describedby="err-photo"
+              @change="choosePhoto"
             />
-            <small v-if="errors.age" id="err-age" class="err-msg">{{ errors.age }}</small>
+            <small v-if="errors.photo" id="err-photo" class="err-msg">{{ errors.photo }}</small>
           </label>
         </div>
-        <label class="field">
-          <span>사진 (JPEG·PNG·WebP, 5MB 이하)</span>
-          <input
-            ref="photoInput"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            class="box"
-            :aria-invalid="!!errors.photo"
-            aria-describedby="err-photo"
-            @change="choosePhoto"
-          />
-          <small v-if="errors.photo" id="err-photo" class="err-msg">{{ errors.photo }}</small>
-        </label>
       </section>
 
       <p v-if="notice" class="err-msg notice" role="alert">{{ notice }}</p>
-      <div class="actions">
-        <button type="submit" class="primary" :disabled="sending">
-          {{ sending ? '발령하는 중…' : '모의 경보 발령' }}
-        </button>
-        <button type="button" class="plain" :disabled="sending" @click="reset">비우기</button>
-      </div>
+      <button type="submit" class="primary" :disabled="sending">
+        {{ sending ? '보내는 중…' : '모의 경보 보내기' }}
+      </button>
+      <p class="sub foot">
+        시민 화면에는 TEST 표시가 붙어요. 알림은 보내지 않아요.
+        <button type="button" class="clear" :disabled="sending" @click="reset">비우기</button>
+      </p>
     </form>
 
     <aside class="side">
+      <div v-if="!result" class="panel">
+        <h2>시민에게는 이렇게 보여요</h2>
+        <p class="sub">경보를 보내면 문자에 적힌 옷차림을 여기서 확인할 수 있어요.</p>
+      </div>
       <div v-if="result" class="panel" aria-live="polite">
-        <h2>발령 결과 <TestBadge /></h2>
-        <p class="done">#{{ result.alertId }} 경보를 발령했어요.</p>
+        <h2>시민에게는 이렇게 보여요 <TestBadge /></h2>
+        <p class="done">#{{ result.alertId }} 경보를 보냈어요.</p>
 
         <p v-if="result.state === 'PENDING'" class="sub">원문에서 착의를 뽑는 중이에요…</p>
         <p v-else-if="result.state === 'FAILED'" class="sub">
@@ -401,10 +464,9 @@ onBeforeUnmount(stopPolling)
 }
 .cols {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
   align-items: start;
-  margin-top: 16px;
 }
 @media (max-width: 900px) {
   .cols {
@@ -439,8 +501,76 @@ em {
   font-style: normal;
   font-weight: 700;
 }
-section + section {
-  margin-top: 22px;
+section {
+  margin-top: 16px;
+}
+.head,
+.map-head,
+.fold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.head {
+  flex-wrap: wrap;
+}
+.example {
+  min-height: var(--tap);
+  padding: 0 18px;
+  border: 1.5px solid var(--brand);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--brand);
+  font-weight: 700;
+  cursor: pointer;
+}
+.field > .label {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+.fold {
+  margin-top: 12px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.fold-head {
+  min-height: var(--tap);
+}
+.fold-head .sub {
+  flex: none;
+  width: 96px;
+}
+.fold-head b {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.fold-head .unknown {
+  color: var(--mute);
+  font-weight: 400;
+}
+.fold-head button,
+.clear {
+  flex: none;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-weight: 700;
+  cursor: pointer;
+}
+.foot {
+  margin-top: 8px;
+  text-align: center;
+}
+.clear {
+  margin-left: 8px;
+  color: var(--mute);
 }
 .field {
   display: grid;
@@ -490,12 +620,6 @@ textarea.box {
 .notice {
   margin-top: 16px;
 }
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
-}
 .primary,
 .plain {
   min-height: 48px;
@@ -505,6 +629,8 @@ textarea.box {
   cursor: pointer;
 }
 .primary {
+  width: 100%;
+  margin-top: 18px;
   border: 0;
   background: var(--on);
   color: var(--on-fg);
@@ -519,6 +645,9 @@ textarea.box {
   cursor: default;
 }
 .primary:focus-visible,
+.example:focus-visible,
+.fold-head button:focus-visible,
+.clear:focus-visible,
 .plain:focus-visible,
 .link:focus-visible {
   outline: 2px solid var(--on);

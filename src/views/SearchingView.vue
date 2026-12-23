@@ -7,14 +7,18 @@ import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
 import { useSearchTracker } from '@/composables/useSearchTracker'
 import { useRealtime } from '@/composables/useRealtime'
-import { personLabel } from '@/utils/format'
+import { nameText, durationText, metersText } from '@/utils/format'
+import { lastSeenCaption } from '@/utils/coordPrecision'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import SearchPathLayer from '@/components/search/SearchPathLayer.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
-import AlertReport112Actions from '@/components/alert/AlertReport112Actions.vue'
+import DensityLegend from '@/components/search/DensityLegend.vue'
+import ReportButton from '@/components/alert/ReportButton.vue'
+import Call112Button from '@/components/alert/Call112Button.vue'
+import PersonPhoto from '@/components/alert/PersonPhoto.vue'
 import AppButton from '@/components/common/AppButton.vue'
+import ModalSheet from '@/components/common/ModalSheet.vue'
 import AppTag from '@/components/common/AppTag.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 
 const route = useRoute()
@@ -30,6 +34,7 @@ const syncError = ref('')
 const otherActiveAlertId = ref(null)
 const finishing = ref(false)
 const finishError = ref('')
+const confirmOpen = ref(false)
 const densityCells = ref([])
 // 카카오 지도 객체를 반응형 프록시로 감싸면 SDK 내부 쓰기가 감시를 다시 깨운다. 얕게 두고 원본으로 넘긴다
 const mapCtx = shallowRef({ map: null, kakao: null })
@@ -66,27 +71,45 @@ const matchingPendingFinish = computed(() => {
   return pf
 })
 
-const elapsedLabel = computed(() => {
+const progressLabel = computed(() => {
   const startedAt = search.session?.startedAt
-  if (!startedAt) return '00:00'
-  const sec = Math.max(0, Math.floor((nowMs.value - new Date(startedAt).getTime()) / 1000))
-  const m = String(Math.floor(sec / 60)).padStart(2, '0')
-  const s = String(sec % 60).padStart(2, '0')
-  return `${m}:${s}`
+  const sec = startedAt
+    ? Math.max(0, Math.floor((nowMs.value - new Date(startedAt).getTime()) / 1000))
+    : 0
+  return `${durationText(sec)} · ${metersText(search.session?.distanceM ?? 0)}`
 })
 
-const distanceValue = computed(() => {
-  const m = Number(search.session?.distanceM ?? 0)
-  if (m >= 1000) return { num: (m / 1000).toFixed(2), unit: 'km' }
-  return { num: String(m), unit: 'm' }
+const headerTitle = computed(() =>
+  search.alertSummary
+    ? `${nameText(search.alertSummary.missingPerson)} 찾는 중`
+    : `경보 #${targetAlertId.value} 찾는 중`,
+)
+
+// 걸으면서 바로 알아볼 수 있게 옷차림과 생김새를 두 줄로 줄인다
+const outfitLine = computed(() => {
+  const a = search.alertSummary?.appearance
+  return [a?.top?.text, a?.bottom?.text, a?.shoes?.text].filter(Boolean).join(' · ')
+})
+const bodyLine = computed(() => {
+  const a = search.alertSummary?.appearance
+  const body = a?.bodyType?.text
+  return [
+    a?.heightCm && `${a.heightCm}cm`,
+    body && (body.includes('체형') ? body : `${body} 체형`),
+    a?.features,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 })
 
-const headerTitle = computed(() => {
-  if (search.alertSummary) {
-    return `${personLabel(search.alertSummary.missingPerson)} 수색 중`
-  }
-  return `경보 #${targetAlertId.value} 수색 중`
-})
+// 버튼까지 한 화면에 들어오게 남는 높이만큼 지도를 키운다
+const mapHeight = Math.min(480, Math.max(240, window.innerHeight - 430))
+
+function moveToMe() {
+  const { map, kakao } = mapCtx.value
+  if (!map || !kakao || !search.currentCoords) return
+  map.panTo(new kakao.maps.LatLng(search.currentCoords.lat, search.currentCoords.lng))
+}
 
 const mapCenter = computed(() => {
   if (search.currentCoords) return search.currentCoords
@@ -106,6 +129,7 @@ const mapMarkers = computed(() => {
       lat: search.alertSummary.lastSeenLat,
       lng: search.alertSummary.lastSeenLng,
       type: 'alert',
+      caption: lastSeenCaption(search.alertSummary.coordPrecision),
     })
   }
   if (search.currentCoords) {
@@ -227,7 +251,9 @@ async function runFinishRequest(sessionId, alertId, points) {
   }
 }
 
+// 확인 창에서 '마치고 저장하기'를 누른 때가 수색 종료다. 창이 떠 있는 동안은 계속 기록한다
 async function handleFinish() {
+  confirmOpen.value = false
   if (finishing.value || !search.session) return
   const sessionId = Number(search.session.sessionId)
   const alertId = targetAlertId.value
@@ -387,17 +413,20 @@ onBeforeUnmount(() => {
 <template>
   <StatePanel v-if="loading" variant="loading" title="수색 세션을 불러오는 중…" />
 
-  <StatePanel
-    v-else-if="releasedNotice"
-    variant="notice"
-    heading-tag="h1"
-    title="해당 경보가 종료되었습니다"
-    description="경보가 해제되어 수색과 위치 기록을 즉시 멈추고 임시 데이터를 비웠습니다."
-  >
-    <AppButton variant="on" @click="router.replace({ name: 'home' })">
-      홈으로 돌아가기
-    </AppButton>
-  </StatePanel>
+  <section v-else-if="releasedNotice" class="released" role="status">
+    <h1 class="ttl">경보가 해제됐어요</h1>
+    <p>함께 찾아 주셔서 고마워요</p>
+    <ul>
+      <li><i aria-hidden="true">✓</i>위치 기록을 멈췄어요</li>
+      <li><i aria-hidden="true">✓</i>이 휴대폰의 이동 경로를 비웠어요</li>
+      <li><i aria-hidden="true">✓</i>실종자 사진과 정보는 더 보이지 않아요</li>
+      <li><i aria-hidden="true">·</i>참여 시간과 거리만 마이에 남아요</li>
+    </ul>
+    <div class="actions">
+      <AppButton variant="on" @click="router.replace({ name: 'my' })">마이에서 확인하기</AppButton>
+      <AppButton variant="ghost" @click="router.replace({ name: 'home' })">홈으로</AppButton>
+    </div>
+  </section>
 
   <StatePanel
     v-else-if="endedNotice"
@@ -466,27 +495,24 @@ onBeforeUnmount(() => {
   </StatePanel>
 
   <template v-else-if="search.session">
-    <PageHeader
-      :title="headerTitle"
-      :subtitle="search.alertSummary?.lastSeenAddr || '현장 주변 수색 진행 중'"
-    >
-      <template #right>
-        <AppTag v-if="search.signalIssue">
-          {{ search.signalIssue.reason === 'DENIED' ? '위치 꺼짐' : '신호 확인 중' }}
-        </AppTag>
-        <AppTag v-else tone="ok">기록 중</AppTag>
-      </template>
-    </PageHeader>
+    <header class="top">
+      <RouterLink :to="{ name: 'home' }" class="back">← 나가기</RouterLink>
+      <h1>{{ headerTitle }}</h1>
+      <AppTag v-if="search.signalIssue">
+        {{ search.signalIssue.reason === 'DENIED' ? '위치 꺼짐' : '신호 확인 중' }}
+      </AppTag>
+      <AppTag v-else tone="ok">위치 기록 중</AppTag>
+    </header>
 
-    <div class="stats">
+    <div v-if="search.alertSummary" class="target">
+      <PersonPhoto class="photo" :url="search.alertSummary.missingPerson?.photoUrl" />
       <div>
-        <div class="big">{{ elapsedLabel }}</div>
-        <p class="sub">경과 시간</p>
+        <b>{{ outfitLine || '경보에 옷차림이 없어요' }}</b>
+        <p v-if="bodyLine">{{ bodyLine }}</p>
       </div>
-      <div>
-        <div class="big">{{ distanceValue.num }}<small>{{ distanceValue.unit }}</small></div>
-        <p class="sub">이동 거리</p>
-      </div>
+      <RouterLink :to="{ name: 'alert-detail', params: { id: targetAlertId } }" class="link">
+        옷차림 보기
+      </RouterLink>
     </div>
 
     <p v-if="signalNotice" class="warn" role="status">{{ signalNotice }}</p>
@@ -494,57 +520,121 @@ onBeforeUnmount(() => {
       GPS 오차가 50m를 넘어 정확도 회복 전까지 경로 기록에서 제외됩니다.
     </p>
 
-    <KakaoMap
-      :center="mapCenter"
-      :level="4"
-      :height="260"
-      :markers="mapMarkers"
-      :label="`유효 구간 ${search.segments.length}개, 기록 ${search.session.validPointCount}점`"
-      @ready="onMapReady"
-    >
-      <template #layers>
-        <DensityLayer
-          :map="mapCtx.map"
-          :kakao="mapCtx.kakao"
-          :cells="densityCells"
-          :show-legend="true"
-        />
-        <SearchPathLayer :map="mapCtx.map" :kakao="mapCtx.kakao" :segments="search.segments" />
-      </template>
-      <svg viewBox="0 0 300 220" aria-hidden="true">
-        <polyline
-          v-for="(pts, idx) in svgSegments"
-          :key="idx"
-          :points="pts"
-          fill="none"
-          stroke="var(--me)"
-          stroke-width="4"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-        <circle cx="150" cy="110" r="6" fill="var(--me)" />
-      </svg>
-    </KakaoMap>
-
-    <div data-slot="report-112-actions" class="mt">
-      <AlertReport112Actions :alert="actionAlert" />
+    <div class="map-area">
+      <KakaoMap
+        :center="mapCenter"
+        :level="4"
+        :height="mapHeight"
+        :markers="mapMarkers"
+        @ready="onMapReady"
+      >
+        <template #layers>
+          <DensityLayer
+            :map="mapCtx.map"
+            :kakao="mapCtx.kakao"
+            :cells="densityCells"
+            :show-legend="false"
+          />
+          <SearchPathLayer :map="mapCtx.map" :kakao="mapCtx.kakao" :segments="search.segments" />
+        </template>
+        <svg viewBox="0 0 300 220" aria-hidden="true">
+          <polyline
+            v-for="(pts, idx) in svgSegments"
+            :key="idx"
+            :points="pts"
+            fill="none"
+            stroke="var(--me)"
+            stroke-width="4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle cx="150" cy="110" r="6" fill="var(--me)" />
+        </svg>
+      </KakaoMap>
+      <span class="progress">{{ progressLabel }}</span>
+      <button v-if="mapCtx.map && search.currentCoords" type="button" class="me" @click="moveToMe">
+        내 위치
+      </button>
     </div>
 
-    <AppButton variant="ghost" class="finish-btn" :disabled="finishing" @click="handleFinish">
-      수색 종료
-    </AppButton>
+    <b class="empty-road">색이 없는 길엔 아직 기록된 발길이 없어요</b>
+    <DensityLegend show-mine />
+
+    <p class="guide">비슷한 분을 봐도 다가가지 말고 알려 주세요</p>
+    <div data-slot="report-112-actions">
+      <Call112Button :alert="actionAlert" />
+      <div class="pair">
+        <ReportButton :alert-id="actionAlert.alertId" />
+        <AppButton variant="outline" :disabled="finishing" @click="confirmOpen = true">
+          수색 마치기
+        </AppButton>
+      </div>
+    </div>
+
+    <ModalSheet :open="confirmOpen" label="수색 마치기 확인" @close="confirmOpen = false">
+      <div class="confirm">
+        <div class="confirm-head">
+          <h2>수색을 마칠까요?</h2>
+          <button type="button" @click="confirmOpen = false">닫기</button>
+        </div>
+        <b>{{ progressLabel }}</b>
+        <p>지나온 길이 이웃 지도에 더해져요.<br />누가 걸었는지는 표시하지 않아요.</p>
+        <AppButton variant="on" @click="handleFinish">마치고 저장하기</AppButton>
+        <AppButton variant="ghost" @click="confirmOpen = false">계속 찾기</AppButton>
+      </div>
+    </ModalSheet>
   </template>
 </template>
 
 <style scoped>
-.stats {
+.top {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px 24px;
-  margin: 4px 0 12px;
+  align-items: center;
+  gap: 8px;
+  margin-top: -10px;
 }
-.stats small {
-  font-size: 18px;
+.top h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.top .back {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.back:focus-visible,
+.link:focus-visible,
+.me:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.target p {
+  margin: 0;
+}
+.photo {
+  width: 44px;
+  height: 44px;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--brand);
+  font-weight: 700;
+  text-decoration: none;
 }
 .warn {
   margin: 0 0 10px;
@@ -555,7 +645,117 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 600;
 }
-.finish-btn {
+/* 지도는 화면 폭을 다 쓴다 (MobileLayout의 좌우 여백 18px) */
+.map-area {
+  position: relative;
+  margin: 0 -18px 10px;
+}
+.map-area > :first-child {
+  border-radius: 0;
+}
+.progress,
+.me {
+  position: absolute;
+  z-index: 2;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--map-label-bg);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px var(--line);
+}
+.progress {
+  left: 14px;
+  top: 12px;
+  line-height: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.me {
+  right: 14px;
+  bottom: 12px;
+  min-height: var(--tap);
+  cursor: pointer;
+}
+.empty-road {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+.guide {
+  margin: 10px 0 8px;
+  color: var(--mute);
+  font-size: 13px;
+  text-align: center;
+}
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px;
+  font-size: 14px;
+}
+.confirm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.confirm h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.confirm-head button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mute);
+  font-size: 14px;
+  cursor: pointer;
+}
+.confirm b {
+  font-size: 22px;
+}
+.confirm p {
+  margin: 6px 0 8px;
+}
+.released {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 42px);
+  padding-top: 12dvh;
+  text-align: center;
+}
+.released p {
+  margin: 0;
+  color: var(--mute);
+}
+.released .actions {
+  margin-top: auto;
+}
+.released ul {
+  display: grid;
+  gap: 18px;
+  margin: 28px 0 40px;
+  padding: 22px 18px;
   border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  list-style: none;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+.released li {
+  display: flex;
+  gap: 10px;
+}
+.released i {
+  flex: none;
+  width: 18px;
+  color: var(--ok);
+  font-style: normal;
+  text-align: center;
 }
 </style>

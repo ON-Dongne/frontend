@@ -153,7 +153,11 @@ function mockExtract(raw) {
   return {
     extractStatus: 'SUCCESS',
     heightCm: cm ? Number(cm[1]) : null,
-    bodyType: raw.includes('마른') ? { text: '마른', level: 'THIN' } : null,
+    bodyType: raw.includes('마른')
+      ? { text: '마른', level: 'THIN' }
+      : raw.includes('통통한')
+        ? { text: '통통한', level: 'HEAVY' }
+        : null,
     top: item('빨간 후드티', 'red') ?? item('검정 반소매', 'black'),
     bottom: item('남색 반바지', 'navy') ?? item('청바지', 'blue'),
     shoes: item('검정 운동화', 'black'),
