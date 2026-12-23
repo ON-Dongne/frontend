@@ -348,9 +348,10 @@ async function syncSearchingView() {
 
     search.applyServerSession(active, alert)
     await tracker.ensureTracking(active, alert)
-    await footprints.open(alertId)
+    // 길 응답이 늦어도 112, 제보, 수색 마치기와 해제 알림은 바로 쓸 수 있어야 해서 기다리지 않는다
     if (!releasedNotice.value) {
       realtime.start()
+      footprints.open(alertId)
     }
   } catch (err) {
     syncError.value = err?.message || '수색 정보를 불러오지 못했습니다.'
