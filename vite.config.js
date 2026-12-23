@@ -10,7 +10,9 @@ export default defineConfig({
     vue(),
     vueDevTools(),
     VitePWA({
+      // 새 버전은 src/composables/useAppUpdate.js가 등록하고, 수색·작성 중이 아닐 때 적용한다
       registerType: 'prompt',
+      injectRegister: false,
       manifest: {
         name: 'ON동네',
         short_name: 'ON동네',
@@ -41,6 +43,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // 첫 방문 탭도 관리해야 수색 중 배포돼도 옛 화면 파일이 남아 제보 화면 등이 열린다
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//, /^\/ws\//],
