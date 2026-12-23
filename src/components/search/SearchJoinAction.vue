@@ -127,8 +127,26 @@ async function handleJoin() {
 }
 
 async function retryLocation() {
-  permSheetOpen.value = false
-  await handleJoin()
+  if (permReason.value !== 'DENIED') {
+    permSheetOpen.value = false
+    await handleJoin()
+    return
+  }
+  // 바꾼 위치 설정은 새로 고쳐야 적용되는 브라우저가 있다. 연 뒤 App.vue가 시작을 한 번만 잇는다
+  busy.value = true
+  const to =
+    route.name === 'status'
+      ? { name: 'status', query: { alertId: String(numericAlertId.value) } }
+      : route.fullPath
+  // 수색 현황에서 고른 경보는 주소에 없을 수 있어 적어 두고 새로 고친다
+  await router.replace(to)
+  savePendingAction({
+    type: 'START_SEARCH',
+    alertId: numericAlertId.value,
+    to: router.currentRoute.value.fullPath,
+    afterReload: true,
+  })
+  window.location.reload()
 }
 
 // 위치를 켜지 않아도 공개 지도는 볼 수 있다
