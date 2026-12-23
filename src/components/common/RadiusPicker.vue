@@ -29,13 +29,18 @@ const OPTIONS = [1, 2, 3, 5]
   flex: 1;
   min-height: var(--tap);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--card);
+  font-weight: 700;
   cursor: pointer;
 }
 .range button.a {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
+  border-color: var(--on);
+  background: var(--on);
+  color: var(--on-fg);
+}
+.range button:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
 }
 </style>

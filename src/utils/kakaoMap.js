@@ -1,15 +1,15 @@
 // 카카오 지도 SDK를 한 번만 불러온다. 키가 없거나 실패하면 reject → 화면은 회색 지도(MapPlaceholder)로 대신한다.
-const KEY = import.meta.env.VITE_KAKAO_JS_KEY
 let loading = null
 
 export function loadKakaoMap() {
   if (loading) return loading
   loading = new Promise((resolve, reject) => {
-    if (!KEY) return reject(new Error('VITE_KAKAO_JS_KEY 없음'))
     if (window.kakao?.maps) return window.kakao.maps.load(() => resolve(window.kakao))
+    const key = import.meta.env.VITE_KAKAO_JS_KEY
+    if (!key) return reject(new Error('VITE_KAKAO_JS_KEY 없음'))
 
     const script = document.createElement('script')
-    script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KEY}&autoload=false&libraries=services`
+    script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${key}&autoload=false&libraries=services`
     script.onload = () => window.kakao.maps.load(() => resolve(window.kakao))
     script.onerror = () => reject(new Error('카카오 지도 SDK 로드 실패'))
     document.head.append(script)
