@@ -11,6 +11,7 @@ import {
 } from '@/api/admin'
 import { useRealtime } from '@/composables/useRealtime'
 import { useRoadFootprints } from '@/composables/useRoadFootprints'
+import { useSearchStore } from '@/stores/search'
 import { useToastStore } from '@/stores/toast'
 import { personLabel } from '@/utils/format'
 import DensityLayer from '@/components/search/DensityLayer.vue'
@@ -31,6 +32,7 @@ const REFRESH_MS = 30000
 const START = { lat: 37.5006, lng: 127.0364 }
 
 const route = useRoute()
+const search = useSearchStore()
 const toast = useToastStore()
 
 const alerts = ref([])
@@ -44,6 +46,8 @@ const reports = ref([])
 const reportsLoading = ref(false)
 // 처음 불러오는 동안 '없습니다'나 '불러오지 못했습니다'를 먼저 보이지 않게 한다
 const alertsLoaded = ref(false)
+// 목록을 못 불러온 것과 경보가 없는 것을 나눈다. 실패하면 보던 목록을 그대로 둔다 (003 FR-021a)
+const alertsFailed = ref(false)
 const dashboardLoaded = ref(false)
 const selectedReportId = ref(null)
 
@@ -170,25 +174,25 @@ async function loadDashboard() {
   }
 }
 
+// 해제된 경보는 늦게 온 목록이나 남겨 둔 목록에 있어도 다시 보이지 않는다
+const withoutReleased = (list) =>
+  list.filter((a) => !search.releasedAlertIds.has(Number(a.alertId)))
+
 async function loadAlerts() {
   try {
     const list = (await getAdminAlertList(null, { suppressToast: true })) ?? []
-    alerts.value = list
-    if (receipt.value) return
-    if (!alerts.value.length) {
-      selectedAlertId.value = null
-      return
-    }
-    if (
-      selectedAlertId.value == null ||
-      !alerts.value.some((a) => Number(a.alertId) === Number(selectedAlertId.value))
-    ) {
-      selectedAlertId.value = alerts.value[0].alertId
-    }
+    alerts.value = withoutReleased(list)
+    alertsFailed.value = false
   } catch {
-    alerts.value = []
+    alertsFailed.value = true
   } finally {
     alertsLoaded.value = true
+  }
+  if (receipt.value) return
+  // 첫 조회가 실패했으면 주소로 받은 경보를 고른 채로 다음 조회를 기다린다
+  if (alertsFailed.value && !alerts.value.length) return
+  if (!alerts.value.some((a) => Number(a.alertId) === Number(selectedAlertId.value))) {
+    selectedAlertId.value = alerts.value[0]?.alertId ?? null
   }
 }
 
@@ -247,6 +251,7 @@ const {
         // 통지가 해제 응답보다 먼저 오거나 다른 관리자가 해제했을 수 있다. 지운 건수는 영수증이 해제 이력에서 찾는다
         openReceipt(selectedAlertId.value, [])
       }
+      alerts.value = withoutReleased(alerts.value)
       resyncAll()
     }
   },
@@ -303,6 +308,8 @@ function openReceipt(alertId, releases) {
 async function onReleased(res) {
   const first = res?.releases?.[0]
   if (first) openReceipt(first.alertId, res.releases)
+  res?.releases?.forEach((r) => search.handleAlertReleased(r.alertId))
+  alerts.value = withoutReleased(alerts.value)
   await Promise.all([loadAlerts(), loadDashboard()])
 }
 
@@ -374,6 +381,9 @@ onBeforeUnmount(() => {
                 : '15초마다 새로고침 중'
           }}
         </span>
+        <span v-if="alertsFailed" class="state failed" role="status">
+          새 목록을 불러오지 못했어요. 곧 다시 불러와요
+        </span>
         <ReleaseButton
           :key="selectedAlert.alertId"
           class="release"
@@ -384,6 +394,10 @@ onBeforeUnmount(() => {
         />
       </template>
       <SkeletonBar v-else-if="!alertsLoaded" :w="200" :h="28" />
+      <template v-else-if="alertsFailed">
+        <h1 role="alert">경보 목록을 불러오지 못했어요</h1>
+        <button type="button" class="new" @click="resyncAll">다시 불러오기</button>
+      </template>
       <template v-else>
         <h1>진행 중인 경보가 없어요</h1>
         <RouterLink :to="{ name: 'admin-mock' }" class="new">모의 경보 보내기</RouterLink>
@@ -499,6 +513,10 @@ h1,
 .state.live {
   background: var(--okbg);
   color: var(--ok);
+}
+.state.failed {
+  background: var(--alert-red-bg);
+  color: var(--danger);
 }
 .release {
   margin-left: auto;
