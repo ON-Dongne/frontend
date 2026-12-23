@@ -1,10 +1,12 @@
 <script setup>
-import { ref, computed, onBeforeUnmount } from 'vue'
+// 관제 제보 목록 (004 FR-021, FR-022). 새 제보, 경찰 전달 완료, 숨김 사이를 오가며 되돌릴 수 있다
+import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import { updateReportStatus, fetchReportPhotoBlob } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
 import AppSpinner from '@/components/common/AppSpinner.vue'
 import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { clockTime } from '@/utils/format'
+import { addressOf } from '@/utils/kakaoMap'
 
 const props = defineProps({
   alertId: { type: Number, default: null },
@@ -24,16 +26,17 @@ const photoObjectUrl = ref('')
 const photoReport = ref(null)
 let photoSeq = 0
 
-const STATUS_OPTIONS = [
-  { value: 'UNHANDLED', label: '미처리' },
-  { value: 'FORWARDED', label: '경찰 전달 완료' },
-  { value: 'HIDDEN', label: '숨김' },
-]
-
 const STATUS_LABEL = {
-  UNHANDLED: '미처리',
+  UNHANDLED: '새 제보',
   FORWARDED: '경찰 전달 완료',
   HIDDEN: '숨김',
+}
+const FORWARD = { status: 'FORWARDED', label: '경찰에 전달했어요', main: true }
+const HIDE = { status: 'HIDDEN', label: '숨기기' }
+const ACTIONS = {
+  UNHANDLED: [FORWARD, HIDE],
+  FORWARDED: [{ status: 'UNHANDLED', label: '새 제보로 되돌리기' }, HIDE],
+  HIDDEN: [{ status: 'UNHANDLED', label: '다시 보이기' }, FORWARD],
 }
 
 const sortedReports = computed(() =>
@@ -43,6 +46,24 @@ const sortedReports = computed(() =>
     if (tB !== tA) return tB - tA
     return Number(b.reportId) - Number(a.reportId)
   }),
+)
+
+// 경찰에 알릴 때 쓰는 주소. 좌표를 주소로 바꾸지 못하면 비워 둔다(지도의 핀으로 확인)
+const addresses = reactive({})
+watch(
+  () => props.reports,
+  async (list) => {
+    for (const r of list) {
+      if (r.lat == null || r.lng == null || r.reportId in addresses) continue
+      addresses[r.reportId] = ''
+      addresses[r.reportId] = (await addressOf({ lat: Number(r.lat), lng: Number(r.lng) })) ?? ''
+    }
+  },
+  { immediate: true },
+)
+watch(
+  () => props.alertId,
+  () => Object.keys(addresses).forEach((id) => delete addresses[id]),
 )
 
 function revokePhotoUrl() {
@@ -95,7 +116,7 @@ async function onChangeStatus(report, nextStatus) {
       response: res,
     })
   } catch (err) {
-    toast.show(err?.message || '제보 상태를 바꾸지 못했습니다.', 'error')
+    toast.show(err?.message || '제보 상태를 바꾸지 못했어요.', 'error')
   } finally {
     updatingId.value = null
   }
@@ -105,68 +126,53 @@ onBeforeUnmount(closePhotoModal)
 </script>
 
 <template>
-  <section class="feed" aria-label="목격 제보 피드">
-    <div class="feed-head">
-      <h2 class="feed-title">목격 제보 목록</h2>
-      <span class="sub">최신순 {{ sortedReports.length }}건</span>
-    </div>
+  <section class="feed" aria-label="제보 목록">
+    <h2>제보 목록</h2>
 
     <SkeletonList v-if="loading" label="제보 목록을 불러오는 중" />
-    <p v-else-if="!sortedReports.length" class="empty-msg">
-      선택된 경보에 접수된 제보가 없습니다.
-    </p>
+    <p v-else-if="!sortedReports.length" class="empty-msg">아직 들어온 제보가 없어요.</p>
 
     <ul v-else class="report-list">
       <li
         v-for="r in sortedReports"
         :key="r.reportId"
         class="report-item"
-        :class="{
-          selected: selectedReportId === r.reportId,
-          hidden: r.status === 'HIDDEN',
-        }"
+        :class="{ selected: selectedReportId === r.reportId, hidden: r.status === 'HIDDEN' }"
       >
-        <button
-          type="button"
-          class="report-select"
-          @click="emit('select-report', r)"
-        >
-          <div class="report-meta">
+        <button type="button" class="report-select" @click="emit('select-report', r)">
+          <span class="report-meta">
+            {{ clockTime(r.seenAt ?? r.createdAt) }}
             <span class="badge" :class="`status-${r.status?.toLowerCase()}`">
               {{ STATUS_LABEL[r.status] ?? r.status }}
             </span>
-            <span class="sub">{{ clockTime(r.seenAt ?? r.createdAt) }}</span>
-            <span class="sub">#{{ r.reportId }}</span>
-          </div>
-          <p class="report-memo">{{ r.memo }}</p>
+          </span>
+          <span class="report-memo">{{ r.memo }}</span>
+          <span v-if="addresses[r.reportId]" class="report-addr">{{ addresses[r.reportId] }}</span>
         </button>
 
-        <div class="report-controls">
+        <button
+          v-if="r.hasPhoto || r.photoUrl"
+          type="button"
+          class="photo-btn"
+          @click="openPhoto(r)"
+        >
+          사진 보기
+        </button>
+        <div class="actions" role="group" :aria-label="`제보 #${r.reportId} 처리`">
           <button
-            v-if="r.hasPhoto || r.photoUrl"
+            v-for="act in ACTIONS[r.status] ?? []"
+            :key="act.status"
             type="button"
-            class="photo-btn"
-            @click="openPhoto(r)"
+            :class="{ main: act.main }"
+            :disabled="updatingId === r.reportId"
+            @click="onChangeStatus(r, act.status)"
           >
-            사진 보기
+            {{ act.label }}
           </button>
-
-          <div class="status-group" role="group" :aria-label="`${r.reportId}번 제보 상태 변경`">
-            <button
-              v-for="opt in STATUS_OPTIONS"
-              :key="opt.value"
-              type="button"
-              class="status-btn"
-              :class="{ active: r.status === opt.value }"
-              :disabled="updatingId === r.reportId"
-              @click="onChangeStatus(r, opt.value)"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
         </div>
       </li>
     </ul>
+    <p class="privacy">제보한 사람의 이름은 보이지 않아요</p>
 
     <div v-if="photoModalOpen" class="photo-backdrop" @click.self="closePhotoModal">
       <section class="photo-modal" role="dialog" aria-modal="true" aria-label="제보 사진 미리보기">
@@ -174,7 +180,9 @@ onBeforeUnmount(closePhotoModal)
           <h3>제보 #{{ photoReport?.reportId }} 사진</h3>
           <button type="button" class="photo-close" @click="closePhotoModal">닫기</button>
         </div>
-        <div v-if="photoLoading" class="photo-state"><AppSpinner :size="32" label="사진을 불러오는 중" /></div>
+        <div v-if="photoLoading" class="photo-state">
+          <AppSpinner :size="32" label="사진을 불러오는 중" />
+        </div>
         <p v-else-if="photoError" class="photo-state err">{{ photoError }}</p>
         <img
           v-else-if="photoObjectUrl"
@@ -189,52 +197,51 @@ onBeforeUnmount(closePhotoModal)
 
 <style scoped>
 .feed {
-  display: grid;
-  gap: 10px;
-}
-.feed-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
 }
-.feed-title {
-  margin: 0;
-  font-size: 16px;
+h2 {
+  margin: 0 4px;
+  font-size: 18px;
 }
 .empty-msg {
   margin: 0;
-  padding: 18px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  padding: 32px 12px;
+  border-radius: 12px;
   background: var(--bg);
   color: var(--mute);
-  font-size: 13px;
+  font-size: 15px;
   text-align: center;
 }
 .report-list {
-  list-style: none;
+  display: grid;
+  gap: 10px;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: 8px;
+  list-style: none;
 }
 .report-item {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--card);
-  padding: 10px;
   display: grid;
-  gap: 8px;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--bg);
 }
 .report-item.selected {
   border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
 }
-.report-item.hidden {
+.report-item.hidden .report-select {
   opacity: 0.6;
 }
 .report-select {
+  display: grid;
+  gap: 4px;
   width: 100%;
   min-height: var(--tap);
   padding: 0;
@@ -248,76 +255,86 @@ onBeforeUnmount(closePhotoModal)
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: 8px;
+  color: var(--mute);
+  font-size: 14px;
 }
 .badge {
-  display: inline-block;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 .status-unhandled {
   background: var(--gobg);
-  color: var(--go);
+  color: var(--go-ink);
 }
 .status-forwarded {
   background: var(--okbg);
   color: var(--ok);
 }
 .status-hidden {
-  background: var(--bg);
-  color: var(--mute);
+  background: var(--line);
+  color: var(--ink);
 }
 .report-memo {
-  margin: 0;
-  font-size: 14px;
+  font-size: 17px;
+  font-weight: 700;
   line-height: 1.45;
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.report-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+.report-addr {
+  font-size: 15px;
 }
 .photo-btn {
+  justify-self: start;
   min-height: var(--tap);
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-ink);
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
 }
-.status-group {
+.actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  gap: 8px;
 }
-.status-btn {
-  min-height: var(--tap);
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+.actions button {
+  flex: 1;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
   background: var(--card);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 15px;
+  font-weight: 700;
   cursor: pointer;
 }
-.status-btn.active {
-  background: var(--brand);
+.actions button.main {
+  flex: 2;
   border-color: var(--brand);
-  color: var(--on-fg);
-  font-weight: 700;
+  color: var(--on-ink);
 }
-.status-btn:disabled {
+.actions button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.report-select:focus-visible,
+.photo-btn:focus-visible,
+.actions button:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
+}
+.privacy {
+  margin: auto 0 0;
+  padding-top: 8px;
+  color: var(--mute);
+  font-size: 13px;
+  text-align: center;
 }
 .photo-backdrop {
   position: fixed;

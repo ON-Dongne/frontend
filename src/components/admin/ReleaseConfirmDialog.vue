@@ -45,12 +45,12 @@ function confirm() {
 <template>
   <ModalSheet :open="open" label="공식 해제 확인" @close="close">
     <form v-if="alert" class="dialog" @submit.prevent="confirm">
-      <h2>경보 #{{ alert.alertId }} 공식 해제</h2>
+      <h2>경보를 해제하고 기록을 지울까요?</h2>
 
       <dl class="summary">
         <div>
           <dt>대상</dt>
-          <dd>{{ personLabel(alert.missingPerson) }}</dd>
+          <dd>{{ personLabel(alert.missingPerson) }} · 경보 #{{ alert.alertId }}</dd>
         </div>
         <div>
           <dt>지역</dt>
@@ -63,16 +63,16 @@ function confirm() {
       </dl>
 
       <p v-if="linkedCount > 0" class="linked" role="note">
-        같은 사건으로 묶인 경보 {{ linkedCount }}건도 함께 해제합니다.
+        같은 사람으로 묶인 경보 {{ linkedCount }}건도 함께 해제해요.
       </p>
 
       <p class="warn" role="note">
-        해제하면 되돌릴 수 없습니다. 시민 화면에서 바로 사라지고, 실종자 정보·수색 경로·밀집도·제보 원자료가 파기됩니다. 해제
-        기록만 남습니다.
+        되돌릴 수 없어요. 시민 화면에서 바로 사라지고 실종자 정보, 이웃이 지나온 길, 발길 지도, 제보와 사진을 모두 지워요. 해제한
+        시각과 이유, 지운 건수만 남아요.
       </p>
 
       <fieldset class="reasons" :disabled="busy">
-        <legend>해제 근거</legend>
+        <legend>해제하는 이유</legend>
         <label v-for="r in REASONS" :key="r.value" class="reason">
           <input v-model="reason" type="radio" name="release-reason" :value="r.value" />
           <span>{{ r.label }}</span>
@@ -82,7 +82,7 @@ function confirm() {
       <div class="actions">
         <button type="button" class="btn" :disabled="busy" @click="close">취소</button>
         <button type="submit" class="btn danger" :disabled="!reason || busy" :aria-busy="busy">
-          <LoadingLabel :loading="busy" text="해제하는 중">해제 확정</LoadingLabel>
+          <LoadingLabel :loading="busy" text="해제하는 중">해제하고 지우기</LoadingLabel>
         </button>
       </div>
     </form>

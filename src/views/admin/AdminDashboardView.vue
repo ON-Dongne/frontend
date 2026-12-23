@@ -1,13 +1,14 @@
 <script setup>
-import { ref, shallowRef, markRaw, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+// 관제 현황. 경보 하나를 고르면 지도, 지금 단계, 찾는 이웃, 제보를 한 화면에서 본다. 해제하면 오른쪽이 삭제 영수증으로
+// 바뀐다. 그 밖의 관리 기능은 운영 도구(AdminToolsView)에 있다
+import { ref, shallowRef, markRaw, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   getAdminAlertReports,
   getAdminAlertList,
   getAdminDashboard,
   getAdminMetricsOrMock,
 } from '@/api/admin'
-import { injectSyntheticTracks, deleteSyntheticTracks } from '@/api/density'
 import { useRealtime } from '@/composables/useRealtime'
 import { useRoadFootprints } from '@/composables/useRoadFootprints'
 import { useToastStore } from '@/stores/toast'
@@ -19,31 +20,25 @@ import RoadFootprintLayer from '@/components/search/RoadFootprintLayer.vue'
 import AdminReportFeed from '@/components/admin/AdminReportFeed.vue'
 import KpiRow from '@/components/admin/KpiRow.vue'
 import SkeletonBar from '@/components/skeleton/SkeletonBar.vue'
-import SkeletonList from '@/components/skeleton/SkeletonList.vue'
-import SyncStatusPanel from '@/components/admin/SyncStatusPanel.vue'
+import TestBadge from '@/components/alert/TestBadge.vue'
 import AdminAlertMap from '@/components/admin/AdminAlertMap.vue'
-import PendingAlertReview from '@/components/admin/PendingAlertReview.vue'
-import HiddenAlertList from '@/components/admin/HiddenAlertList.vue'
-import IncidentLinkPanel from '@/components/admin/IncidentLinkPanel.vue'
+import ControlStages from '@/components/admin/ControlStages.vue'
 import ReleaseButton from '@/components/admin/ReleaseButton.vue'
-import ReleaseResult from '@/components/admin/ReleaseResult.vue'
-import ReleaseHistoryPanel from '@/components/admin/ReleaseHistoryPanel.vue'
+import ReleaseReceipt from '@/components/admin/ReleaseReceipt.vue'
 
 // 003 S-08: KPI·동기화 상태·경보 목록을 30초마다 다시 불러온다(research 7절). 제보·밀집도 실시간은 004 연결이 맡는다
 const REFRESH_MS = 30000
+const START = { lat: 37.5006, lng: 127.0364 }
 
-const router = useRouter()
+const route = useRoute()
 const toast = useToastStore()
 
 const alerts = ref([])
-const selectedAlertId = ref(null)
-// 005 마지막 해제 결과. 해제된 경보는 목록에서 빠지므로 결과와 다시 시도 버튼은 여기 남긴다
-const lastRelease = ref(null)
-// 005 해제 이력 패널을 다시 불러오게 하는 값. 해제나 다시 시도 뒤 올린다
-const releaseHistoryKey = ref(0)
+const selectedAlertId = ref(route.query.alert ? Number(route.query.alert) : null)
+// 005 방금 해제한 경보 { alertId, isTest, releases, cleared }. 있는 동안에는 다른 경보로 저절로 넘어가지 않는다
+const receipt = ref(null)
 const metrics = ref({ activeSearchers: 0, unhandledReports: 0, isMock: false })
 const dashboard = ref(null)
-const activeTab = ref('pending')
 let refreshTimer = null
 const reports = ref([])
 const reportsLoading = ref(false)
@@ -52,17 +47,8 @@ const alertsLoaded = ref(false)
 const dashboardLoaded = ref(false)
 const selectedReportId = ref(null)
 
-const syntheticCount = ref(50)
-const syntheticPoints = ref(60)
-const syntheticBusy = ref(false)
-const syntheticResult = ref(null)
-
 const mapCtx = shallowRef({ map: null, kakao: null })
 const realtimeAuthBlocked = ref(false)
-
-const newAlertRoute = computed(() =>
-  router.hasRoute('admin-mock') ? { name: 'admin-mock' } : { name: 'admin-test-alert' },
-)
 
 const selectedAlert = computed(
   () => alerts.value.find((a) => Number(a.alertId) === Number(selectedAlertId.value)) ?? null,
@@ -78,32 +64,33 @@ const near = computed(() => {
   return { lat: a.lastSeenLat, lng: a.lastSeenLng, radiusM: NEAR_M }
 })
 
-// 진행 중 경보 전부(공개 여부 상관없이). 공개 경보만이 아니라 숨긴 경보도 관제 대상이다
-const pendingAlerts = computed(() => alerts.value.filter((a) => a.visibility === 'PENDING_REVIEW'))
-const hiddenAlerts = computed(() => alerts.value.filter((a) => a.visibility?.startsWith('HIDDEN_')))
-const collectedAlerts = computed(() => alerts.value.filter((a) => !a.isTest))
-
-const TABS = computed(() => [
-  { key: 'pending', label: '검증 대기', count: pendingAlerts.value.length },
-  { key: 'hidden', label: '확인 필요', count: hiddenAlerts.value.length },
-  { key: 'incident', label: '사건 연결', count: null },
-  { key: 'reports', label: '제보 피드', count: metrics.value.unhandledReports },
-  { key: 'releases', label: '해제 이력', count: null },
-])
-
 const isSelectedTest = computed(() =>
   Boolean(selectedAlert.value?.isTest || selectedAlert.value?.source === 'TEST'),
 )
 
+// 1 발령, 2 이웃이 찾는 중, 3 제보, 4 해제하고 삭제
+const stage = computed(() => {
+  if (receipt.value) return 4
+  if (reports.value.length) return 3
+  const walked = lines.value.length + cells.value.length + offRoadCells.value.length > 0
+  return metrics.value.activeSearchers > 0 || walked ? 2 : 1
+})
+
+// 창 높이에 맞춰 지도와 범례가 한 화면에 들어오게 한다
+const mapHeight =
+  window.innerWidth < 1000 ? 360 : Math.min(620, Math.max(420, window.innerHeight - 380))
+
 const mapCenter = computed(() => {
-  const pickedReport = reports.value.find((r) => Number(r.reportId) === Number(selectedReportId.value))
+  const pickedReport = reports.value.find(
+    (r) => Number(r.reportId) === Number(selectedReportId.value),
+  )
   if (pickedReport?.lat != null && pickedReport?.lng != null) {
     return { lat: pickedReport.lat, lng: pickedReport.lng }
   }
   if (selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null) {
     return { lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng }
   }
-  return { lat: 37.5006, lng: 127.0364 }
+  return START
 })
 
 // 경보 핀은 AdminAlertMap이 그리고, 여기서는 선택 경보의 제보 핀만 넘긴다
@@ -111,12 +98,14 @@ const mapMarkers = computed(() => {
   const list = []
   for (const r of reports.value) {
     if (r.lat == null || r.lng == null) continue
+    const fresh = r.status === 'UNHANDLED'
     list.push({
       lat: r.lat,
       lng: r.lng,
-      type: 'me',
+      type: 'seen',
       alertId: r.reportId,
-      label: `제보 #${r.reportId}`,
+      label: `${fresh ? '새 제보' : '제보'} #${r.reportId}`,
+      ...(fresh && { caption: '새 제보' }),
     })
   }
   return list
@@ -185,6 +174,7 @@ async function loadAlerts() {
   try {
     const list = (await getAdminAlertList(null, { suppressToast: true })) ?? []
     alerts.value = list
+    if (receipt.value) return
     if (!alerts.value.length) {
       selectedAlertId.value = null
       return
@@ -254,12 +244,9 @@ const {
     }
     if (msg.type === 'ALERT_RELEASED') {
       if (Number(msg.alertId) === Number(selectedAlertId.value)) {
-        reports.value = []
-        footprints.clear()
-        selectedReportId.value = null
+        // 통지가 해제 응답보다 먼저 오거나 다른 관리자가 해제했을 수 있다. 지운 건수는 영수증이 해제 이력에서 찾는다
+        openReceipt(selectedAlertId.value, [])
       }
-      // 해제 통지가 해제 응답보다 먼저 오면 해제 버튼이 목록과 함께 사라져 released를 못 보낼 수 있다. 이력은 통지로도 다시 불러온다
-      releaseHistoryKey.value++
       resyncAll()
     }
   },
@@ -294,84 +281,38 @@ function onSelectMarker(reportId) {
 }
 
 function onSelectAlert(alertId) {
+  receipt.value = null
   selectedAlertId.value = Number(alertId)
 }
 
-// 검증·연결·해제를 바꾼 뒤 경보 목록과 KPI를 바로 다시 불러온다
-async function onAdminChanged() {
-  await Promise.all([loadAlerts(), loadDashboard()])
+function openReceipt(alertId, releases) {
+  const id = Number(alertId)
+  const same = receipt.value?.alertId === id
+  receipt.value = {
+    alertId: id,
+    isTest: same ? receipt.value.isTest : isSelectedTest.value,
+    releases,
+    cleared: false,
+  }
+  selectedAlertId.value = null
+  selectedReportId.value = null
+  reports.value = []
+  footprints.clear()
 }
 
 async function onReleased(res) {
-  lastRelease.value = res ?? null
-  releaseHistoryKey.value++
-  await onAdminChanged()
+  const first = res?.releases?.[0]
+  if (first) openReceipt(first.alertId, res.releases)
+  await Promise.all([loadAlerts(), loadDashboard()])
 }
 
-// 해제 이력이 자동으로 다시 조회되면 같은 해제의 결과 표시도 맞춘다
-function onHistoryRefreshed(items) {
-  const releases = lastRelease.value?.releases
-  if (!releases) return
-  const byId = new Map(items.map((item) => [item.releaseId, item]))
-  lastRelease.value = { ...lastRelease.value, releases: releases.map((r) => byId.get(r.releaseId) ?? r) }
-}
-
-// 결과 표시에서 다시 시도하면 이력을, 이력에서 다시 시도하면 결과 표시의 같은 해제를 맞춘다
-function onReleaseRetried(item, fromHistory = false) {
-  if (fromHistory) {
-    const releases = lastRelease.value?.releases
-    if (releases?.some((r) => r.releaseId === item.releaseId)) {
-      lastRelease.value = {
-        ...lastRelease.value,
-        releases: releases.map((r) => (r.releaseId === item.releaseId ? item : r)),
-      }
-    }
-  } else {
-    releaseHistoryKey.value++
-  }
-}
-
-async function onInjectSynthetic() {
-  if (!isSelectedTest.value || syntheticBusy.value) return
-  const count = Math.min(500, Math.max(1, Number(syntheticCount.value) || 50))
-  const points = Math.min(200, Math.max(2, Number(syntheticPoints.value) || 60))
-  syntheticBusy.value = true
-  try {
-    const res = await injectSyntheticTracks(selectedAlertId.value, {
-      participantCount: count,
-      pointsPerParticipant: points,
-      centerLat: selectedAlert.value?.lastSeenLat,
-      centerLng: selectedAlert.value?.lastSeenLng,
-      radiusM: 300,
-    })
-    syntheticResult.value = { kind: 'INJECT', ...res }
-    toast.show(`합성 참여자 ${res.participantCount}명 투입 (${res.elapsedMs}ms)`, 'info')
-    await footprints.reload()
-  } catch (err) {
-    toast.show(err?.message || '합성 경로 투입에 실패했습니다.', 'error')
-  } finally {
-    syntheticBusy.value = false
-  }
-}
-
-async function onDeleteSynthetic() {
-  if (!isSelectedTest.value || syntheticBusy.value) return
-  syntheticBusy.value = true
-  try {
-    const res = await deleteSyntheticTracks(selectedAlertId.value)
-    syntheticResult.value = { kind: 'DELETE', ...res }
-    toast.show(`합성 참여자 ${res.deletedSyntheticSessions}명 삭제 완료`, 'info')
-    await footprints.reload()
-  } catch (err) {
-    toast.show(err?.message || '합성 경로 삭제에 실패했습니다.', 'error')
-  } finally {
-    syntheticBusy.value = false
-  }
+function closeReceipt() {
+  receipt.value = null
+  loadAlerts()
 }
 
 watch(selectedAlertId, (nextId) => {
   selectedReportId.value = null
-  syntheticResult.value = null
   if (nextId != null) {
     loadMetrics(nextId)
     loadAlertReports(nextId)
@@ -399,412 +340,247 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   stopRealtime()
   clearInterval(refreshTimer)
-  tabsObserver?.disconnect()
 })
-
-// 360px에서는 탭 다섯 개가 한 줄에 다 들어가지 않는다. 오른쪽에 탭이 더 있으면 끝을 흐리게 해 알리고(FR-023),
-// 고른 탭은 옆으로 밀어 보이게 한다
-const tabsEl = ref(null)
-const tabsMore = ref(false)
-let tabsObserver = null
-
-function updateTabsMore() {
-  const el = tabsEl.value
-  tabsMore.value = !!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 1
-}
-
-onMounted(() => {
-  tabsObserver = new ResizeObserver(updateTabsMore)
-  tabsObserver.observe(tabsEl.value)
-  updateTabsMore()
-})
-
-watch(activeTab, async () => {
-  await nextTick()
-  tabsEl.value?.querySelector('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-})
-
-watch(TABS, () => nextTick(updateTabsMore))
 </script>
 
 <template>
   <div class="dashboard">
     <div class="top">
-      <div class="top-left">
+      <template v-if="receipt">
+        <h1>경보 #{{ receipt.alertId }}</h1>
+        <TestBadge v-if="receipt.isTest" />
+        <span class="state">해제함</span>
+      </template>
+      <template v-else-if="selectedAlert">
         <select
-          v-if="alerts.length"
+          v-if="alerts.length > 1"
           v-model="selectedAlertId"
           class="alert-select"
-          aria-label="관제 대상 경보 선택"
+          aria-label="지켜볼 경보 고르기"
         >
           <option v-for="a in alerts" :key="a.alertId" :value="a.alertId">
-            #{{ a.alertId }} {{ personLabel(a.missingPerson) }} ({{ a.source }}){{
-              a.statusLabel ? ` · ${a.statusLabel}` : ''
-            }}
+            {{ personLabel(a.missingPerson) }} · #{{ a.alertId
+            }}{{ a.statusLabel ? ` · ${a.statusLabel}` : '' }}
           </option>
         </select>
-        <SkeletonBar v-else-if="!alertsLoaded" :w="200" :h="20" />
-        <span v-else class="sub">진행 중인 경보가 없습니다.</span>
-
-        <span class="conn-badge" :class="realtimeConnected ? 'live' : 'poll'">
+        <h1 v-else>{{ personLabel(selectedAlert.missingPerson) }}</h1>
+        <TestBadge v-if="isSelectedTest" />
+        <span class="state" :class="{ live: realtimeConnected }">
           {{
             realtimeAuthBlocked
-              ? '연결 차단(권한 확인)'
+              ? '연결 끊김. 다시 로그인해 주세요'
               : realtimeConnected
-                ? '실시간 연결'
-                : '폴링 대기'
+                ? '실시간'
+                : '15초마다 새로고침 중'
           }}
         </span>
-      </div>
-
-      <div class="top-right">
         <ReleaseButton
-          v-if="selectedAlert"
           :key="selectedAlert.alertId"
+          class="release"
+          main
           :alert="selectedAlert"
           :alerts="alerts"
           @released="onReleased"
         />
-        <RouterLink :to="newAlertRoute" class="new">+ 모의 경보 보내기</RouterLink>
-      </div>
+      </template>
+      <SkeletonBar v-else-if="!alertsLoaded" :w="200" :h="28" />
+      <template v-else>
+        <h1>진행 중인 경보가 없어요</h1>
+        <RouterLink :to="{ name: 'admin-mock' }" class="new">모의 경보 보내기</RouterLink>
+      </template>
     </div>
 
-    <ReleaseResult
-      v-if="lastRelease"
-      :result="lastRelease"
-      @close="lastRelease = null"
-      @retried="onReleaseRetried"
-    />
+    <div class="body">
+      <ControlStages v-if="receipt || selectedAlert" :stage="stage" />
 
-    <KpiRow :dashboard="dashboard" :metrics="metrics" />
-    <div class="main-grid">
-      <aside class="side-col">
-        <SyncStatusPanel
-          :sources="dashboard?.sources ?? []"
-          :updated-at="dashboard?.updatedAt ?? null"
-          :loading="!dashboardLoaded"
-        />
-      </aside>
-
-      <section class="map-col">
-        <AdminAlertMap
-          :alerts="alerts"
-          :selected-alert-id="selectedAlertId != null ? Number(selectedAlertId) : null"
-          :center="mapCenter"
-          :extra-markers="mapMarkers"
-          :height="360"
-          :label="selectedAlert?.lastSeenAddr || '관제 지도'"
-          @ready="onMapReady"
-          @select-alert="onSelectAlert"
-          @select-marker="onSelectMarker"
-        >
-          <template #layers>
-            <RoadFootprintLayer
-              v-if="mode === 'ROADS'"
-              :map="mapCtx.map"
-              :kakao="mapCtx.kakao"
-              :lines="lines"
-              :off-road-cells="offRoadCells"
-              :pieces="pieces"
-              :near="near"
-            />
-            <DensityLayer v-else :map="mapCtx.map" :kakao="mapCtx.kakao" :cells="cells" />
-            <MapAttribution :attribution="attribution" />
-          </template>
-          <p class="map-fallback">지도를 불러오지 못했어요. 우측 피드에서 제보를 확인할 수 있습니다.</p>
-        </AdminAlertMap>
-        <DensityLegend
-          v-if="roadStatus || mode === 'CELLS'"
-          :mode="mode"
-          :road-status="roadStatus"
-          :show-off-road="offRoadCells.length > 0"
-        />
-
-        <section v-if="isSelectedTest" class="synthetic-box">
-          <div class="syn-head">
-            <h3>시연용 합성 참여자 경로 (TEST 전용)</h3>
-          </div>
-          <div class="syn-controls">
-            <label>
-              <span>참여자 수 (1~500)</span>
-              <input v-model.number="syntheticCount" type="number" min="1" max="500" />
-            </label>
-            <label>
-              <span>인당 좌표 수 (2~200)</span>
-              <input v-model.number="syntheticPoints" type="number" min="2" max="200" />
-            </label>
-            <button type="button" class="syn-btn primary" :disabled="syntheticBusy" @click="onInjectSynthetic">
-              투입
-            </button>
-            <button type="button" class="syn-btn" :disabled="syntheticBusy" @click="onDeleteSynthetic">
-              삭제
-            </button>
-          </div>
-          <p v-if="syntheticResult?.kind === 'INJECT'" class="syn-result" role="status">
-            투입 완료: {{ syntheticResult.participantCount }}명, {{ syntheticResult.pointsInserted }}점,
-            갱신 셀 {{ syntheticResult.cellsUpdated }}개, 소요 {{ syntheticResult.elapsedMs }}ms
-          </p>
-          <p v-else-if="syntheticResult?.kind === 'DELETE'" class="syn-result" role="status">
-            삭제 완료: 세션 {{ syntheticResult.deletedSyntheticSessions }}개,
-            좌표 {{ syntheticResult.deletedSyntheticPoints }}점,
-            재집계 셀 {{ syntheticResult.recalculatedCells }}개
-          </p>
-        </section>
-      </section>
-
-      <section class="feed-col">
-        <div
-          ref="tabsEl"
-          class="tabs"
-          :class="{ more: tabsMore }"
-          role="tablist"
-          aria-label="관제 탭"
-          @scroll.passive="updateTabsMore"
-        >
-          <button
-            v-for="t in TABS"
-            :key="t.key"
-            type="button"
-            role="tab"
-            class="tab"
-            :class="{ on: activeTab === t.key }"
-            :aria-selected="activeTab === t.key"
-            @click="activeTab = t.key"
+      <div class="main-grid">
+        <section class="map-col">
+          <AdminAlertMap
+            :alerts="receipt ? [] : alerts"
+            :selected-alert-id="selectedAlertId != null ? Number(selectedAlertId) : null"
+            :center="mapCenter"
+            :extra-markers="mapMarkers"
+            :height="mapHeight"
+            @ready="onMapReady"
+            @select-alert="onSelectAlert"
+            @select-marker="onSelectMarker"
           >
-            {{ t.label }}<span v-if="t.count" class="count">{{ t.count }}</span>
-          </button>
-        </div>
-        <SkeletonList
-          v-if="!alertsLoaded && ['pending', 'hidden', 'incident'].includes(activeTab)"
-          label="경보 목록을 불러오는 중"
+            <template #layers>
+              <RoadFootprintLayer
+                v-if="mode === 'ROADS'"
+                :map="mapCtx.map"
+                :kakao="mapCtx.kakao"
+                :lines="lines"
+                :off-road-cells="offRoadCells"
+                :pieces="pieces"
+                :near="near"
+              />
+              <DensityLayer v-else :map="mapCtx.map" :kakao="mapCtx.kakao" :cells="cells" />
+              <MapAttribution :attribution="attribution" />
+              <p v-if="receipt" class="cleared">
+                {{
+                  receipt.cleared
+                    ? '발길과 목격 위치를 지웠어요'
+                    : '발길과 목격 위치를 지우는 중이에요'
+                }}
+              </p>
+            </template>
+            <p class="map-fallback">지도를 불러오지 못했어요. 제보는 목록에서 볼 수 있어요.</p>
+          </AdminAlertMap>
+          <DensityLegend
+            v-if="!receipt && (roadStatus || mode === 'CELLS')"
+            :mode="mode"
+            :road-status="roadStatus"
+            :show-off-road="offRoadCells.length > 0"
+          />
+        </section>
+
+        <ReleaseReceipt
+          v-if="receipt"
+          :alert-id="receipt.alertId"
+          :releases="receipt.releases"
+          @update="({ cleared }) => (receipt.cleared = cleared)"
+          @close="closeReceipt"
         />
-        <PendingAlertReview v-else-if="activeTab === 'pending'" :alerts="pendingAlerts" @changed="onAdminChanged" />
-        <HiddenAlertList
-          v-else-if="activeTab === 'hidden'"
-          :alerts="hiddenAlerts"
-          :all-alerts="alerts"
-          @select-alert="onSelectAlert"
-          @released="onReleased"
-        />
-        <IncidentLinkPanel v-else-if="activeTab === 'incident'" :alerts="collectedAlerts" @changed="onAdminChanged" />
-        <ReleaseHistoryPanel
-          v-else-if="activeTab === 'releases'"
-          :refresh-key="releaseHistoryKey"
-          @retried="(item) => onReleaseRetried(item, true)"
-          @refreshed="onHistoryRefreshed"
-        />
-        <AdminReportFeed
-          v-else
-          :alert-id="selectedAlertId != null ? Number(selectedAlertId) : null"
-          :reports="reports"
-          :loading="reportsLoading || !alertsLoaded"
-          :selected-report-id="selectedReportId"
-          @status-changed="onStatusChanged"
-          @select-report="onSelectReport"
-        />
-      </section>
+        <section v-else class="side-col">
+          <KpiRow :dashboard="dashboard" :metrics="metrics" />
+          <AdminReportFeed
+            v-if="selectedAlert || !alertsLoaded"
+            class="feed"
+            :alert-id="selectedAlertId != null ? Number(selectedAlertId) : null"
+            :reports="reports"
+            :loading="reportsLoading || !alertsLoaded"
+            :selected-report-id="selectedReportId"
+            @status-changed="onStatusChanged"
+            @select-report="onSelectReport"
+          />
+        </section>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.dashboard {
-  display: grid;
-  gap: 12px;
-}
 .top {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
-  gap: 10px;
-}
-.top-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.alert-select {
-  min-height: var(--tap);
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  gap: 8px 14px;
+  min-height: 72px;
+  padding: 10px var(--admin-gutter);
+  border-bottom: 1px solid var(--line);
   background: var(--card);
-  color: var(--ink);
-  font-size: 13px;
 }
-.conn-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-size: 12px;
+h1,
+.alert-select {
+  margin: 0;
+  font-size: 24px;
   font-weight: 700;
 }
-.conn-badge.live {
+.alert-select {
+  max-width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 20px;
+}
+.state {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 700;
+}
+.state.live {
   background: var(--okbg);
   color: var(--ok);
 }
-.conn-badge.poll {
-  background: var(--bg);
-  color: var(--mute);
-  border: 1px solid var(--line);
+.release {
+  margin-left: auto;
 }
 .new {
-  min-height: var(--tap);
   display: inline-flex;
   align-items: center;
-  padding: 0 14px;
-  border-radius: 8px;
+  min-height: 48px;
+  margin-left: auto;
+  padding: 0 20px;
+  border-radius: 12px;
   background: var(--on);
   color: var(--on-fg);
-  font-size: 13px;
   font-weight: 700;
   text-decoration: none;
 }
-.top-right {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.alert-select:focus-visible,
+.new:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
 }
-.side-col {
+.body {
   display: grid;
-  gap: 10px;
-  align-content: start;
-}
-.feed-col {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-}
-/* 좁은 화면(360px)에서 탭이 두 줄로 갈라지지 않게 한 줄로 두고 옆으로 밀어 본다 */
-.tabs {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-bottom: 1px solid var(--line);
-}
-/* 오른쪽에 가려진 탭이 있을 때만 끝을 흐리게 한다. 마스크는 불투명도만 쓰므로 글자색을 그대로 쓴다 */
-.tabs.more {
-  mask-image: linear-gradient(to right, currentColor calc(100% - 40px), transparent);
-}
-.tab {
-  flex: none;
-  min-height: var(--tap);
-  padding: 0 10px;
-  white-space: nowrap;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--mute);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.tab.on {
-  color: var(--on-ink);
-  border-bottom-color: var(--brand);
-}
-.count {
-  margin-left: 4px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-size: 11px;
+  gap: 16px;
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 16px var(--admin-gutter) 24px;
 }
 .main-grid {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 412px);
+  gap: 24px;
   align-items: start;
 }
-.map-col {
+.map-col,
+.side-col {
   display: grid;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
+}
+.side-col {
+  gap: 16px;
+}
+.feed {
+  min-height: 300px;
+}
+.cleared {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: var(--z-appbar);
+  width: max-content;
+  max-width: 90%;
+  margin: 0;
+  padding: 24px 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  font-size: 19px;
+  font-weight: 700;
+  text-align: center;
+  transform: translate(-50%, -50%);
 }
 .map-fallback {
   margin: 0;
-  font-size: 12px;
   color: var(--mute);
+  font-size: 13px;
   text-align: center;
 }
-.synthetic-box {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
-  display: grid;
-  gap: 8px;
-}
-.syn-head h3 {
-  margin: 0;
-  font-size: 14px;
-}
-.syn-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-}
-.syn-controls label {
-  display: grid;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--mute);
-}
-.syn-controls input {
-  width: 96px;
-  min-height: var(--tap);
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-}
-.syn-btn {
-  min-height: var(--tap);
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.syn-btn.primary {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: var(--on-fg);
-}
-.syn-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.syn-result {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ok);
-  font-weight: 600;
-}
-@media (max-width: 1200px) {
-  .main-grid {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  }
-  .side-col {
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  }
-}
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .main-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
+@media (max-width: 600px) {
+  .release,
+  .release :deep(.btn) {
+    width: 100%;
+  }
+  .cleared {
+    padding: 16px 20px;
+    font-size: 16px;
+  }
+}
 </style>

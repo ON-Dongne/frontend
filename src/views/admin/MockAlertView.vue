@@ -5,9 +5,11 @@ import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import { createMockAlert, recreateSeed } from '@/api/admin'
 import { getAlert } from '@/api/alerts'
 import { addressOf } from '@/utils/kakaoMap'
-import { GENDER, missingAtText } from '@/utils/format'
+import { GENDER, missingAtText, outfitTexts } from '@/utils/format'
+import { excerptOf, markWords } from '@/utils/markWords'
 import LoadingLabel from '@/components/common/LoadingLabel.vue'
 import KakaoMap from '@/components/common/KakaoMap.vue'
+import Figure3D from '@/components/alert/Figure3D.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 
 const START = { lat: 37.5006, lng: 127.0364 } // 역삼동. 지도를 처음 보여 줄 위치일 뿐 발령 지점이 아니다
@@ -27,7 +29,10 @@ const FIELD_MESSAGE = {
   position: { REQUIRED: '지도를 눌러 목격 지점을 찍어 주세요.' },
   lastSeenAddr: { REQUIRED: '장소 설명을 넣어 주세요.', OUT_OF_RANGE: '200자까지 쓸 수 있어요.' },
   rawMessage: { REQUIRED: '경보 원문을 넣어 주세요.', OUT_OF_RANGE: '1000자까지 쓸 수 있어요.' },
-  missingAt: { REQUIRED: '실종 일시를 넣어 주세요.', OUT_OF_RANGE: '지금보다 이전 시각이어야 해요.' },
+  missingAt: {
+    REQUIRED: '실종 일시를 넣어 주세요.',
+    OUT_OF_RANGE: '지금보다 이전 시각이어야 해요.',
+  },
   nameMasked: { OUT_OF_RANGE: '20자까지 쓸 수 있어요.' },
   age: { OUT_OF_RANGE: '0부터 120까지 넣을 수 있어요.' },
 }
@@ -61,7 +66,7 @@ const errors = reactive({})
 const notice = ref('')
 const sending = ref(false)
 
-const result = ref(null) // { alertId, state: PENDING | SUCCESS | FAILED | SLOW | GONE, appearance }
+const result = ref(null) // { alertId, state: PENDING | SUCCESS | FAILED | SLOW | GONE, alert }
 const seeding = ref(false)
 const seedNotice = ref(null) // { text, alertId? }
 let pollTimer = null
@@ -84,8 +89,25 @@ const personText = computed(() =>
     .filter(Boolean)
     .join(' · '),
 )
+// 문자에 적힌 옷이 3D 옷차림으로 바뀌는 것을 보여 준다. 문자에 없는 옷은 회색으로 남는다
+const issued = computed(() => result.value?.alert ?? null)
+const outfit = computed(() => outfitTexts(issued.value))
+const excerpt = computed(() =>
+  markWords(excerptOf(issued.value?.rawMessage, outfit.value), outfit.value),
+)
+const missingText = computed(() => {
+  const a = issued.value?.appearance
+  const missing = [
+    ['상의는', a?.top?.text],
+    ['하의는', a?.bottom?.text],
+    ['신발은', a?.shoes?.text],
+  ].filter(([, text]) => !text)
+  if (!missing.length) return '문자에 적힌 옷을 모두 입혔어요'
+  const names = missing.map(([name], i) => (i < missing.length - 1 ? name.slice(0, 2) : name))
+  return `${names.join(', ')} 문자에 없어서 회색으로 남겨요`
+})
 const rows = computed(() => {
-  const a = result.value?.appearance
+  const a = issued.value?.appearance
   return [
     ['키', a?.heightCm && `${a.heightCm}cm`],
     ['체형', a?.bodyType?.text],
@@ -186,7 +208,11 @@ function fillExample() {
   reset()
   const at = new Date(Date.now() - 60 * 60000)
   at.setMinutes(at.getMinutes() - at.getTimezoneOffset())
-  Object.assign(form, { ...EXAMPLE, position: { ...START }, missingAt: at.toISOString().slice(0, 16) })
+  Object.assign(form, {
+    ...EXAMPLE,
+    position: { ...START },
+    missingAt: at.toISOString().slice(0, 16),
+  })
 }
 
 function reset() {
@@ -204,7 +230,7 @@ function watchExtraction(alertId) {
   stopPolling()
   const run = pollRun
   let count = 0
-  result.value = { alertId, state: 'PENDING', appearance: null }
+  result.value = { alertId, state: 'PENDING', alert: null }
 
   const poll = async () => {
     count++
@@ -217,9 +243,9 @@ function watchExtraction(alertId) {
     if (run !== pollRun) return
     const state = alert === null ? 'GONE' : alert?.appearance?.extractStatus
     if (state && state !== 'PENDING') {
-      result.value = { alertId, state, appearance: alert?.appearance ?? null }
+      result.value = { alertId, state, alert }
     } else if (count >= POLL_MAX) {
-      result.value = { alertId, state: 'SLOW', appearance: null }
+      result.value = { alertId, state: 'SLOW', alert: null }
     } else {
       pollTimer = setTimeout(poll, POLL_MS)
     }
@@ -238,12 +264,12 @@ async function makeSeed() {
   seedNotice.value = null
   try {
     const { alertId } = await recreateSeed()
-    seedNotice.value = { text: `#${alertId} 시드 경보를 만들었어요.`, alertId }
+    seedNotice.value = { text: `경보 #${alertId}을 만들었어요.`, alertId }
   } catch (e) {
     seedNotice.value = {
       text:
         e.code === 'SEED_ALREADY_ACTIVE'
-          ? '진행 중인 시드 경보가 이미 있어요. 해제한 뒤에 다시 만들 수 있어요.'
+          ? '기본 경보가 이미 있어요. 해제한 뒤에 다시 만들 수 있어요.'
           : (e.message ?? '만들지 못했어요. 잠시 후 다시 시도해 주세요.'),
     }
   } finally {
@@ -404,54 +430,83 @@ onBeforeUnmount(stopPolling)
     </form>
 
     <aside class="side">
-      <div v-if="!result" class="panel">
+      <div class="panel preview" aria-live="polite">
         <h2>시민에게는 이렇게 보여요</h2>
-        <p class="sub">경보를 보내면 문자에 적힌 옷차림을 여기서 확인할 수 있어요.</p>
-      </div>
-      <div v-if="result" class="panel" aria-live="polite">
-        <h2>시민에게는 이렇게 보여요 <TestBadge /></h2>
-        <p class="done">#{{ result.alertId }} 경보를 보냈어요.</p>
-
-        <p v-if="result.state === 'PENDING'" class="sub">원문에서 착의를 뽑는 중이에요…</p>
+        <p v-if="!result" class="sub">경보를 보내면 문자에 적힌 옷이 3D 옷차림으로 바뀌어요.</p>
+        <p v-else-if="result.state === 'PENDING'" class="sub">
+          경보 #{{ result.alertId }}을 보냈어요. 문자에서 옷차림을 찾고 있어요…
+        </p>
         <p v-else-if="result.state === 'FAILED'" class="sub">
-          착의 추출 실패. 경보는 그대로 있고, 상세에는 원문과 사진이 보여요.
+          옷차림을 읽지 못했어요. 경보는 그대로 있고, 시민에게는 원문과 사진이 보여요.
         </p>
         <p v-else-if="result.state === 'SLOW'" class="sub">
-          착의 추출이 늦어지고 있어요. 상세 화면에서 확인해 주세요.
+          옷차림을 찾는 데 시간이 걸려요. 상세 화면에서 확인해 주세요.
         </p>
-        <p v-else-if="result.state === 'GONE'" class="sub">이 경보는 그사이 종료됐어요.</p>
-        <dl v-else class="items">
-          <template v-for="[name, value] in rows" :key="name">
-            <dt>{{ name }}</dt>
-            <dd :class="{ unknown: !value }">{{ value || '미상' }}</dd>
+        <p v-else-if="result.state === 'GONE'" class="sub">이 경보는 그사이 해제됐어요.</p>
+        <template v-else>
+          <p class="sub">문자에 적힌 옷이 3D 옷차림으로 바뀌어요</p>
+          <template v-if="excerpt.length">
+            <p class="excerpt">
+              <component :is="part.mark ? 'mark' : 'span'" v-for="(part, k) in excerpt" :key="k">{{
+                part.text
+              }}</component>
+            </p>
+            <p class="arrow" aria-hidden="true">↓</p>
           </template>
-        </dl>
+          <Figure3D
+            class="outfit"
+            :appearance="issued.appearance"
+            :age="issued.missingPerson?.age ?? null"
+            :photo-url="issued.missingPerson?.photoUrl ?? null"
+          />
+          <div v-if="outfit.length" class="honest">
+            <b>{{ missingText }}</b>
+            <span>없는 정보는 지어내지 않아요</span>
+          </div>
+          <details>
+            <summary>문자에서 찾은 항목 모두 보기</summary>
+            <dl class="items">
+              <template v-for="[name, value] in rows" :key="name">
+                <dt>{{ name }}</dt>
+                <dd :class="{ unknown: !value }">{{ value || '문자에 없어요' }}</dd>
+              </template>
+            </dl>
+          </details>
+        </template>
 
-        <RouterLink
-          v-if="result.state !== 'GONE'"
-          class="link"
-          :to="{ name: 'alert-detail', params: { id: result.alertId } }"
-        >
-          상세 화면 보기
-        </RouterLink>
-      </div>
-
-      <div class="panel">
-        <h2>시드 경보</h2>
-        <p class="sub">시연용 기본 경보예요. 해제한 뒤 같은 내용을 새 번호로 다시 만들 수 있어요.</p>
-        <button type="button" class="plain wide" :disabled="seeding" :aria-busy="seeding" @click="makeSeed">
-          <LoadingLabel :loading="seeding" text="만드는 중">시드 경보 다시 만들기</LoadingLabel>
-        </button>
-        <div v-if="seedNotice" role="status">
-          <p class="seed-notice">{{ seedNotice.text }}</p>
-          <RouterLink
-            v-if="seedNotice.alertId"
-            class="link"
-            :to="{ name: 'alert-detail', params: { id: seedNotice.alertId } }"
-          >
-            상세 화면 보기
+        <div v-if="result && result.state !== 'GONE'" class="links">
+          <RouterLink :to="{ name: 'alert-detail', params: { id: result.alertId } }">
+            시민 상세 화면
+          </RouterLink>
+          <RouterLink :to="{ name: 'admin', query: { alert: result.alertId } }">
+            관제 현황에서 보기
           </RouterLink>
         </div>
+      </div>
+
+      <div class="seed">
+        <span>
+          <b>시연용 기본 경보</b>
+          <span class="sub">해제한 뒤 같은 내용으로 다시 만들어요</span>
+        </span>
+        <button
+          type="button"
+          class="plain"
+          :disabled="seeding"
+          :aria-busy="seeding"
+          @click="makeSeed"
+        >
+          <LoadingLabel :loading="seeding" text="만드는 중">다시 만들기</LoadingLabel>
+        </button>
+        <p v-if="seedNotice" class="seed-notice" role="status">
+          {{ seedNotice.text }}
+          <RouterLink
+            v-if="seedNotice.alertId"
+            :to="{ name: 'admin', query: { alert: seedNotice.alertId } }"
+          >
+            관제 현황에서 보기
+          </RouterLink>
+        </p>
       </div>
     </aside>
   </div>
@@ -466,19 +521,29 @@ onBeforeUnmount(stopPolling)
 .cols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px;
+  gap: 32px 80px;
   align-items: start;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 20px var(--admin-gutter) 32px;
+}
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 28px 32px;
+  background: var(--card);
+}
+.preview h2 {
+  margin-bottom: 2px;
+  font-size: 21px;
 }
 @media (max-width: 900px) {
   .cols {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.panel {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 18px;
-  background: var(--card);
+  .panel {
+    padding: 18px;
+  }
 }
 .side {
   display: grid;
@@ -650,17 +715,68 @@ textarea.box {
 .fold-head button:focus-visible,
 .clear:focus-visible,
 .plain:focus-visible,
-.link:focus-visible {
+.links a:focus-visible,
+.seed-notice a:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--on);
   outline-offset: 2px;
 }
-.wide {
-  width: 100%;
-  margin-top: 12px;
+.excerpt {
+  margin: 14px 0 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 17px;
+  text-align: center;
+  word-break: keep-all;
 }
-.done {
-  margin: 0 0 8px;
+.excerpt mark {
+  background: none;
+  color: inherit;
   font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.arrow {
+  margin: 2px 0 6px;
+  color: var(--brand);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+.outfit {
+  max-width: 380px;
+  margin: 8px auto 0;
+}
+.honest {
+  display: grid;
+  gap: 2px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  text-align: center;
+}
+.honest b {
+  font-size: 16px;
+}
+.honest span {
+  color: var(--mute);
+  font-size: 14px;
+}
+details {
+  margin-top: 8px;
+}
+summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--mute);
+  font-size: 14px;
+  cursor: pointer;
 }
 .items {
   display: grid;
@@ -681,17 +797,35 @@ textarea.box {
   color: var(--mute);
   font-weight: 400;
 }
-.seed-notice {
-  margin: 12px 0 0;
-  font-size: 14px;
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-top: 8px;
 }
-.link {
+.links a,
+.seed-notice a {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
-  margin-top: 6px;
   color: var(--on-ink);
   font-size: 14px;
   font-weight: 700;
+}
+.seed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 0 4px;
+}
+.seed > span {
+  display: grid;
+}
+.seed-notice {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
 }
 </style>

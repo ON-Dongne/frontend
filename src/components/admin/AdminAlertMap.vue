@@ -17,17 +17,19 @@ const props = defineProps({
 })
 const emit = defineEmits(['select-alert', 'select-marker', 'ready'])
 
-// 전체를 볼 때는 6단계, 경보를 고르면 골목이 보이게 4단계로 연다 (008)
-const level = computed(() => (props.selectedAlertId == null ? 6 : 4))
+// 전체를 볼 때는 6단계, 경보를 고르거나 해제한 뒤에는 골목이 보이게 연다. 넓은 지도는 한 단계 더 가까이 본다 (008)
+const near = window.innerWidth >= 1000 ? 3 : 4
+const level = computed(() => (props.selectedAlertId == null && props.alerts.length ? 6 : near))
 
 const ctx = shallowRef({ map: null, kakao: null })
 let drawn = []
 
 function pinHtml(alert) {
-  const color = alert.isTest ? CANVAS_TOKENS.GO : CANVAS_TOKENS.BRAND
+  // 고른 경보는 이름표에 TEST를 적으므로, 3~4명 발길과 같은 주황 대신 남색으로 둔다
   const selected = alert.alertId === props.selectedAlertId
-  const size = selected ? 22 : 16
-  const ring = selected ? CANVAS_TOKENS.ACCENT : CANVAS_TOKENS.WHITE
+  const color = alert.isTest && !selected ? CANVAS_TOKENS.GO : CANVAS_TOKENS.BRAND
+  const size = selected ? 20 : 16
+  const ring = CANVAS_TOKENS.WHITE
   return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid ${ring};box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`
 }
 
@@ -39,6 +41,13 @@ function pinButton(alert) {
   const approx = alert.coordPrecision === 'REGION' ? ', 대략 위치' : ''
   button.setAttribute('aria-label', `${kind} #${alert.alertId}${approx}`)
   button.innerHTML = pinHtml(alert)
+  if (alert.alertId === props.selectedAlertId) {
+    const text = document.createElement('span')
+    text.className = 'caption'
+    const place = alert.coordPrecision === 'EXACT' ? '마지막 목격' : '대략 위치'
+    text.textContent = alert.isTest ? `${place} · TEST` : place
+    button.append(text)
+  }
   button.addEventListener('click', () => emit('select-alert', alert.alertId))
   return button
 }
@@ -102,7 +111,7 @@ onBeforeUnmount(() => {
       :level="level"
       :height="height"
       :markers="extraMarkers"
-      :label="label || '관제 지도'"
+      :label="label"
       @ready="onReady"
       @select-marker="(id) => emit('select-marker', id)"
     >
@@ -111,7 +120,7 @@ onBeforeUnmount(() => {
       </template>
       <slot />
     </KakaoMap>
-    <ul class="legend" aria-label="지도 범례">
+    <ul v-if="alerts.length > 1" class="legend" aria-label="지도 범례">
       <li><i class="dot brand"></i>수집 경보</li>
       <li><i class="dot test"></i>TEST 경보</li>
       <li><i class="ring"></i>{{ PRECISION_TEXT.REGION }}</li>
@@ -126,6 +135,7 @@ onBeforeUnmount(() => {
   gap: 6px;
 }
 .admin-map :deep(.pin) {
+  position: relative;
   display: grid;
   place-items: center;
   width: var(--tap);

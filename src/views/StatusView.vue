@@ -7,7 +7,8 @@ import { useRealtime } from '@/composables/useRealtime'
 import { useRoadFootprints } from '@/composables/useRoadFootprints'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
-import { personLabel, durationText, metersText } from '@/utils/format'
+import { personLabel } from '@/utils/format'
+import { todoLinesByDistance } from '@/utils/roadLines'
 import { lastSeenCaption } from '@/utils/coordPrecision'
 import { decodeGeohashBounds } from '@/utils/geohash'
 import KakaoMap from '@/components/common/KakaoMap.vue'
@@ -17,7 +18,8 @@ import MapAttribution from '@/components/search/MapAttribution.vue'
 import RoadFootprintLayer from '@/components/search/RoadFootprintLayer.vue'
 import PersonPhoto from '@/components/alert/PersonPhoto.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
-import ModalSheet from '@/components/common/ModalSheet.vue'
+import AlertPicker from '@/components/search/AlertPicker.vue'
+import FinishedSummary from '@/components/search/FinishedSummary.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import StatusSkeleton from '@/components/skeleton/StatusSkeleton.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -81,7 +83,14 @@ const mapCenter = computed(() => {
 
 const mapMarkers = computed(() =>
   selectedAlert.value?.lastSeenLat != null && selectedAlert.value?.lastSeenLng != null
-    ? [{ lat: selectedAlert.value.lastSeenLat, lng: selectedAlert.value.lastSeenLng, type: 'alert', caption: lastSeenCaption(selectedAlert.value.coordPrecision) }]
+    ? [
+        {
+          lat: selectedAlert.value.lastSeenLat,
+          lng: selectedAlert.value.lastSeenLng,
+          type: 'alert',
+          caption: lastSeenCaption(selectedAlert.value.coordPrecision),
+        },
+      ]
     : [],
 )
 
@@ -89,6 +98,34 @@ const mapMarkers = computed(() =>
 const mapHeight = computed(() =>
   Math.min(376, Math.max(240, window.innerHeight - (search.lastFinishedSummary ? 520 : 440))),
 )
+
+// 수색을 마친 뒤 가까운 안 간 길부터 한 줄씩 보인다 (008 FR-021)
+const MIN_LEVEL = 2
+const mapBox = ref(null)
+const pickedNo = ref(-1)
+const picked = ref(null)
+const todoLines = computed(() => {
+  if (!search.lastFinishedSummary || mode.value !== 'ROADS') return []
+  const doneIds = new Set(lines.value.map((line) => line.id))
+  return todoLinesByDistance(pieces.value, doneIds, mapCenter.value)
+})
+// 발길이 새로 들어오면 줄이 바뀐다. 보던 줄이 아직 안 간 길일 때만 계속 가리킨다
+watch(todoLines, (next) => {
+  pickedNo.value = next.findIndex((line) => String(line) === String(picked.value))
+  picked.value = next[pickedNo.value] ?? null
+})
+
+function showNextTodo() {
+  const { map, kakao } = mapCtx.value
+  if (!map || !todoLines.value.length) return
+  pickedNo.value = (pickedNo.value + 1) % todoLines.value.length
+  picked.value = todoLines.value[pickedNo.value]
+  const bounds = new kakao.maps.LatLngBounds()
+  for (const [lat, lng] of picked.value) bounds.extend(new kakao.maps.LatLng(lat, lng))
+  map.setBounds(bounds)
+  if (map.getLevel() < MIN_LEVEL) map.setLevel(MIN_LEVEL)
+  mapBox.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
 
 function choose(alertId) {
   // 방금 마친 수색 안내는 그 경보를 볼 때만 맞는 말이다
@@ -202,20 +239,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section v-if="search.lastFinishedSummary" class="done" role="status">
-    <b>
-      {{
-        search.lastFinishedSummary.distanceM > 0
-          ? '고마워요. 지나온 길이 지도에 더해졌어요'
-          : '고마워요. 수색 기록을 저장했어요'
-      }}
-    </b>
-    <p>
-      {{ metersText(search.lastFinishedSummary.distanceM) }} ·
-      {{ durationText(search.lastFinishedSummary.durationSeconds) }} · 위치 기록은 꺼졌어요
-    </p>
-    <p>경보가 해제되면 이 기록도 지워요</p>
-  </section>
+  <FinishedSummary
+    v-if="search.lastFinishedSummary && !loading && !selectedAlert"
+    :summary="search.lastFinishedSummary"
+  />
 
   <StatusSkeleton v-if="loading" :map-height="mapHeight" />
 
@@ -250,34 +277,39 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <KakaoMap
-        :center="mapCenter"
-        :level="3"
-        :height="mapHeight"
-        :markers="mapMarkers"
-        @ready="onMapReady"
-      >
-        <template #layers>
-          <RoadFootprintLayer
-            v-if="mode === 'ROADS'"
-            :map="mapCtx.map"
-            :kakao="mapCtx.kakao"
-            :lines="lines"
-            :off-road-cells="offRoadCells"
-            :pieces="pieces"
-            :near="near"
-          />
-          <DensityLayer
-            v-else
-            :map="mapCtx.map"
-            :kakao="mapCtx.kakao"
-            :cells="cells"
-            :auto-fit="true"
-            :fit-key="selectedAlert.alertId"
-          />
-          <MapAttribution :attribution="attribution" />
-        </template>
-      </KakaoMap>
+      <FinishedSummary v-if="search.lastFinishedSummary" :summary="search.lastFinishedSummary" />
+
+      <div ref="mapBox">
+        <KakaoMap
+          :center="mapCenter"
+          :level="3"
+          :height="mapHeight"
+          :markers="mapMarkers"
+          @ready="onMapReady"
+        >
+          <template #layers>
+            <RoadFootprintLayer
+              v-if="mode === 'ROADS'"
+              :map="mapCtx.map"
+              :kakao="mapCtx.kakao"
+              :lines="lines"
+              :off-road-cells="offRoadCells"
+              :pieces="pieces"
+              :near="near"
+              :picked="picked"
+            />
+            <DensityLayer
+              v-else
+              :map="mapCtx.map"
+              :kakao="mapCtx.kakao"
+              :cells="cells"
+              :auto-fit="true"
+              :fit-key="selectedAlert.alertId"
+            />
+            <MapAttribution :attribution="attribution" />
+          </template>
+        </KakaoMap>
+      </div>
 
       <DensityLegend
         class="legend"
@@ -292,50 +324,28 @@ onBeforeUnmount(() => {
         :alert-id="selectedAlert.alertId"
         :initial-alert="selectedAlert"
         :label="search.lastFinishedSummary ? '다시 수색' : undefined"
+        :secondary="todoLines.length > 0"
         @alert-released="onSearchFoundReleased"
-      />
+      >
+        <template v-if="todoLines.length" #side>
+          <AppButton variant="on" class="todo" @click="showNextTodo">
+            {{ picked ? '다음 안 간 길 보기' : '아직 안 간 길 보기' }}
+          </AppButton>
+        </template>
+      </SearchJoinAction>
 
-      <ModalSheet :open="pickerOpen" label="경보 바꾸기" @close="pickerOpen = false">
-        <div class="picker-head">
-          <h2>어느 경보를 볼까요?</h2>
-          <button type="button" @click="pickerOpen = false">닫기</button>
-        </div>
-        <ul class="picker">
-          <li v-for="a in alerts" :key="a.alertId">
-            <button
-              type="button"
-              :aria-current="selectedAlert.alertId === a.alertId || undefined"
-              @click="choose(a.alertId)"
-            >
-              <PersonPhoto class="photo" :url="a.missingPerson?.photoUrl" />
-              <span>
-                <b>{{ personLabel(a.missingPerson) }}</b>
-                <small>{{ a.lastSeenAddr || '목격 위치 미상' }}</small>
-              </span>
-              <em v-if="selectedAlert.alertId === a.alertId">보는 중</em>
-              <i v-else aria-hidden="true">›</i>
-            </button>
-          </li>
-        </ul>
-      </ModalSheet>
+      <AlertPicker
+        :open="pickerOpen"
+        :alerts="alerts"
+        :selected-id="selectedAlert.alertId"
+        @close="pickerOpen = false"
+        @choose="choose"
+      />
     </template>
   </template>
 </template>
 
 <style scoped>
-.done {
-  margin-bottom: 12px;
-  padding: 14px;
-  border-radius: var(--radius);
-  background: var(--okbg);
-  font-size: 14px;
-}
-.done b {
-  font-size: 15px;
-}
-.done p {
-  margin: 2px 0 0;
-}
 .change {
   flex: none;
   min-width: 64px;
@@ -349,72 +359,14 @@ onBeforeUnmount(() => {
   font-weight: 700;
   cursor: pointer;
 }
-.picker-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.picker-head h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.picker-head button {
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--mute);
-  font-size: 14px;
-  cursor: pointer;
-}
-.picker {
-  margin: 8px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-  list-style: none;
-}
-.picker button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.change:focus-visible,
-.picker-head button:focus-visible,
-.picker button:focus-visible {
+.change:focus-visible {
   outline: 2px solid var(--on);
   outline-offset: -2px;
 }
-.picker span {
+.todo {
   flex: 1;
-}
-.picker b,
-.picker small {
-  display: block;
-}
-.picker small {
-  color: var(--mute);
-  font-size: 13px;
-}
-.picker em {
-  flex: none;
-  color: var(--brand);
-  font-size: 13px;
-  font-style: normal;
-  font-weight: 700;
-}
-.picker i {
-  color: var(--mute);
-  font-size: 22px;
-  font-style: normal;
+  min-height: 52px;
+  margin-top: 0;
 }
 .target {
   display: flex;

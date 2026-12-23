@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { joinPieces, splitTodo, joinOffRoadCells } from './roadLines.js'
+import { joinPieces, splitTodo, joinOffRoadCells, todoLinesByDistance } from './roadLines.js'
 
 const M = 1 / 111195 // 1m의 위도
 const LAT = 37.5006
@@ -104,4 +104,26 @@ test('끝 칸은 35m 안의 가장 가까운 간 길에 잇고, 더 멀면 잇�
   assert.equal(strip.length, 1)
   assert.ok(Math.abs(strip[0][1][1] - (center[1] - 30 * LNG_M)) < 0.5 * LNG_M)
   assert.ok(isDot(joinOffRoadCells([cell('fcs', 2)], [roadAt(36)])[2][0]))
+})
+
+test('안 간 길은 가까운 골목부터 보이고, 간 길과 짧은 토막은 빼고, 큰길은 뒤로 보낸다', () => {
+  const center = { lat: 37.5, lng: 127.03 }
+  // 위도 0.001도는 약 111m
+  const piece = (id, kind, lat, length = 0.001) => ({
+    id,
+    kind,
+    path: [
+      [lat, 127.03],
+      [lat, 127.03 + length],
+    ],
+  })
+  const pieces = [
+    piece('big', 'MAIN', 37.5001),
+    piece('far', 'ALLEY', 37.504),
+    piece('done', 'ALLEY', 37.5002),
+    piece('short', 'ALLEY', 37.5003, 0.0001),
+    piece('near', 'ALLEY', 37.501),
+  ]
+  const order = todoLinesByDistance(pieces, new Set(['done']), center).map((line) => line[0][0])
+  assert.deepEqual(order, [37.501, 37.504, 37.5001])
 })

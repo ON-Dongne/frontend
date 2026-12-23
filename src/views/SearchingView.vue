@@ -7,7 +7,7 @@ import { useUserStore } from '@/stores/user'
 import { useSearchTracker } from '@/composables/useSearchTracker'
 import { useRealtime } from '@/composables/useRealtime'
 import { useRoadFootprints } from '@/composables/useRoadFootprints'
-import { nameText, durationText, metersText } from '@/utils/format'
+import { bodyTexts, durationText, metersText, nameText, outfitTexts } from '@/utils/format'
 import { closeTo, goBack, goRoot, openScreen } from '@/utils/navigation'
 import { lastSeenCaption } from '@/utils/coordPrecision'
 import KakaoMap from '@/components/common/KakaoMap.vue'
@@ -88,21 +88,8 @@ const headerTitle = computed(() =>
 )
 
 // 걸으면서 바로 알아볼 수 있게 옷차림과 생김새를 두 줄로 줄인다
-const outfitLine = computed(() => {
-  const a = search.alertSummary?.appearance
-  return [a?.top?.text, a?.bottom?.text, a?.shoes?.text].filter(Boolean).join(' · ')
-})
-const bodyLine = computed(() => {
-  const a = search.alertSummary?.appearance
-  const body = a?.bodyType?.text
-  return [
-    a?.heightCm && `${a.heightCm}cm`,
-    body && (body.includes('체형') ? body : `${body} 체형`),
-    a?.features,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-})
+const outfitLine = computed(() => outfitTexts(search.alertSummary).join(' · '))
+const bodyLine = computed(() => bodyTexts(search.alertSummary).join(' · '))
 
 // 버튼까지 한 화면에 들어오게 남는 높이만큼 지도를 키운다
 const mapHeight = Math.min(480, Math.max(240, window.innerHeight - 430))

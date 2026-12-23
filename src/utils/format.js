@@ -32,6 +32,17 @@ export function outfitTexts(alert) {
   return items.length ? items : (alert?.appearanceTags ?? [])
 }
 
+// 키, 체형, 그 밖의 특징. 체형은 원문 표현을 그대로 쓴다
+export function bodyTexts(alert) {
+  const a = alert?.appearance
+  const body = a?.bodyType?.text
+  return [
+    a?.heightCm && `${a.heightCm}cm`,
+    body && (body.includes('체형') ? body : `${body} 체형`),
+    a?.features,
+  ].filter(Boolean)
+}
+
 // 112에 말로 전할 인상착의. 78세 남성, 검정 반소매, 남색 반바지
 export function spokenDescription(alert) {
   const p = alert?.missingPerson

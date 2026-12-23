@@ -7,8 +7,18 @@ import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useRealtime } from '@/composables/useRealtime'
 import { useRoadFootprints } from '@/composables/useRoadFootprints'
 import { useSearchStore } from '@/stores/search'
-import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/format'
-import { goBack, goRoot } from '@/utils/navigation'
+import {
+  bodyTexts,
+  nameText,
+  genderText,
+  ageText,
+  missingAtText,
+  outfitTexts,
+  personLabel,
+  timeAgo,
+} from '@/utils/format'
+import { markWords } from '@/utils/markWords'
+import { goBack, goRoot, openScreen } from '@/utils/navigation'
 import { PRECISION_TEXT, precisionBadge } from '@/utils/coordPrecision'
 import DetailSkeleton from '@/components/skeleton/DetailSkeleton.vue'
 import AppButton from '@/components/common/AppButton.vue'
@@ -16,6 +26,7 @@ import KakaoMap from '@/components/common/KakaoMap.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 import SourceBadge from '@/components/alert/SourceBadge.vue'
 import Figure3D from '@/components/alert/Figure3D.vue'
+import PhotoViewer from '@/components/alert/PhotoViewer.vue'
 import ReportButton from '@/components/alert/ReportButton.vue'
 import Call112Button from '@/components/alert/Call112Button.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
@@ -147,26 +158,13 @@ const rawTitle = computed(() =>
 )
 // 원문에서 옷차림으로 읽은 말에 밑줄을 긋는다. 원문 글자는 바꾸지 않는다
 const rawParts = computed(() => {
-  const raw = alert.value?.rawMessage ?? ''
   const a = alert.value?.appearance
-  const words = [a?.top?.text, a?.bottom?.text, a?.shoes?.text].filter(Boolean)
-  const parts = []
-  let rest = raw
-  while (rest) {
-    const hit = words
-      .map((w) => ({ w, at: rest.indexOf(w) }))
-      .filter((h) => h.at >= 0)
-      .toSorted((x, y) => x.at - y.at || y.w.length - x.w.length)[0]
-    if (!hit) {
-      parts.push({ text: rest })
-      break
-    }
-    if (hit.at) parts.push({ text: rest.slice(0, hit.at) })
-    parts.push({ text: hit.w, mark: true })
-    rest = rest.slice(hit.at + hit.w.length)
-  }
-  return parts
+  return markWords(alert.value?.rawMessage, [a?.top?.text, a?.bottom?.text, a?.shoes?.text])
 })
+// 크게 본 사진은 주소로 열어, 휴대폰의 뒤로 가기로 사진만 닫히게 한다
+const detailRoute = computed(() => ({ name: 'alert-detail', params: { id: route.params.id } }))
+const photoOpen = computed(() => route.query.photo === '1' && Boolean(person.value?.photoUrl))
+const openPhoto = () => openScreen(router, { ...detailRoute.value, query: { photo: '1' } })
 const fromPolice = computed(() => alert.value?.sources?.includes('SAFE182'))
 // 좌표 정밀도 (003 FR-014·015): REGION은 시군구 중심이라 핀 대신 점선 원, NONE은 지도 대신 안내
 const precision = computed(() => alert.value?.coordPrecision ?? 'EXACT')
@@ -231,6 +229,17 @@ const miniMapMarkers = computed(() =>
       :appearance="alert.appearance"
       :age="person?.age ?? null"
       :photo-url="person?.photoUrl"
+      zoomable
+      @open-photo="openPhoto"
+    />
+    <PhotoViewer
+      v-if="photoOpen"
+      :url="person.photoUrl"
+      :title="personLabel(person)"
+      :is-test="alert.isTest"
+      :body="bodyTexts(alert).join(' · ')"
+      :outfit="outfitTexts(alert).join(' · ')"
+      @close="goBack(router, detailRoute)"
     />
 
     <dl class="last-seen">
