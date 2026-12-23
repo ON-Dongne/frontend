@@ -159,7 +159,7 @@ onUnmounted(() => {
       <button type="button" class="more" @click="load(true)">다시 불러오기</button>
     </p>
     <SkeletonList v-else-if="loading && !items.length" label="해제 이력을 불러오는 중" />
-    <p v-else-if="!items.length" class="empty">해제 이력이 없습니다.</p>
+    <p v-else-if="!items.length" class="empty">해제한 경보가 없어요.</p>
 
     <ul v-if="items.length">
       <li v-for="item in items" :key="item.releaseId" :class="{ failed: item.purgeStatus === 'RETRY_NEEDED' }">

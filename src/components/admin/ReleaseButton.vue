@@ -14,6 +14,8 @@ const props = defineProps({
   // @released 듣는 함수. emit 대신 prop으로 받는다: 해제 통지가 응답보다 먼저 오면 관제 화면이 목록을 다시 불러
   // 이 버튼이 응답 전에 사라지는데, 사라진 컴포넌트의 emit은 버려져 결과 표시가 뜨지 않는다
   onReleased: { type: Function, default: null },
+  // 관제 현황의 큰 버튼. 결과는 삭제 영수증이 보여 주므로 토스트와 옆 글자를 내지 않는다
+  main: { type: Boolean, default: false },
 })
 
 const toast = useToastStore()
@@ -40,9 +42,11 @@ async function onConfirm(reason) {
   busy.value = true
   try {
     const res = await releaseAlert(Number(props.alert.alertId), reason)
-    result.value = resultText(res)
     open.value = false
-    toast.show(`경보 #${props.alert.alertId} ${result.value}`, 'info')
+    if (!props.main) {
+      result.value = resultText(res)
+      toast.show(`경보 #${props.alert.alertId} ${result.value}`, 'info')
+    }
     props.onReleased?.(res)
   } catch {
     // 공통 요청 함수가 토스트를 띄운다. 확인 단계는 열어 둬 다시 시도할 수 있다
@@ -54,7 +58,9 @@ async function onConfirm(reason) {
 
 <template>
   <span class="release">
-    <button type="button" class="btn" :disabled="busy" @click="open = true">공식 해제</button>
+    <button type="button" class="btn" :class="{ main }" :disabled="busy" @click="open = true">
+      경보 해제하고 기록 지우기
+    </button>
     <small v-if="result" role="status">{{ result }}</small>
     <ReleaseConfirmDialog
       :open="open"
@@ -84,6 +90,19 @@ async function onConfirm(reason) {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+.btn.main {
+  min-height: 52px;
+  padding: 0 28px;
+  border-color: var(--on);
+  border-radius: 12px;
+  background: var(--on);
+  color: var(--on-fg);
+  font-size: 17px;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
 }
 .btn:disabled {
   opacity: 0.5;

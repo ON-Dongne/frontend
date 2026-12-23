@@ -17,6 +17,11 @@ export const adminRoutes = [
         name: 'admin-mock',
         component: () => import('@/views/admin/MockAlertView.vue'),
       },
+      {
+        path: 'tools',
+        name: 'admin-tools',
+        component: () => import('@/views/admin/AdminToolsView.vue'),
+      },
     ],
   },
 ]

@@ -48,7 +48,7 @@ async function verify(alert, result) {
 
 <template>
   <section class="pending" aria-label="검증 대기 경보">
-    <p v-if="!alerts.length" class="empty">검증 대기 경보가 없습니다.</p>
+    <p v-if="!alerts.length" class="empty">공개 전에 확인할 경보가 없어요.</p>
     <article v-for="a in alerts" :key="a.alertId" class="item">
       <header>
         <strong>#{{ a.alertId }} {{ SOURCE_NAME[a.source] ?? a.source }}</strong>

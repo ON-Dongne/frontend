@@ -55,8 +55,16 @@ function pinButton(m) {
   button.className = 'pin'
   button.setAttribute('aria-label', m.label || '경보 상세 보기')
   button.innerHTML = dot(m.type)
+  if (m.caption) button.append(captionOf(m))
   button.addEventListener('click', () => emit('select-marker', m.alertId))
   return button
+}
+
+function captionOf(m) {
+  const text = document.createElement('span')
+  text.className = `caption caption-${m.type}`
+  text.textContent = m.caption
+  return text
 }
 
 // 이름표는 점의 오른쪽에 따로 붙여 점이 좌표의 가운데에 그대로 있게 한다
@@ -64,10 +72,7 @@ function captioned(m) {
   const box = document.createElement('div')
   box.className = 'captioned'
   box.innerHTML = dot(m.type)
-  const text = document.createElement('span')
-  text.className = `caption caption-${m.type}`
-  text.textContent = m.caption
-  box.append(text)
+  box.append(captionOf(m))
   return box
 }
 
@@ -203,6 +208,7 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 .map :deep(.pin) {
+  position: relative;
   display: grid;
   place-items: center;
   width: var(--tap);
@@ -232,6 +238,9 @@ onBeforeUnmount(() => {
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
+}
+.map :deep(.pin .caption) {
+  left: calc(100% - 8px);
 }
 .map :deep(.caption-seen) {
   background: var(--accent);

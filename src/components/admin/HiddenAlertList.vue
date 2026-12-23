@@ -17,7 +17,7 @@ const when = (iso) => (iso ? timeAgo(iso) : '없음')
 
 <template>
   <section class="hidden-list" aria-label="확인 필요 경보">
-    <p v-if="!alerts.length" class="empty">확인이 필요한 숨긴 경보가 없습니다.</p>
+    <p v-if="!alerts.length" class="empty">출처 목록에서 사라진 경보가 없어요.</p>
     <article v-for="a in alerts" :key="a.alertId" class="item">
       <header>
         <button type="button" class="link" @click="emit('select-alert', a.alertId)">

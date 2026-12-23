@@ -2,6 +2,7 @@
 // 출처별 동기화 상태 (003 FR-021, SC-007). 마지막 호출·결과·마지막 성공·검증 여부·미검증 사유·연속 실패를 보여 준다.
 import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { timeAgo } from '@/utils/format'
+import { HEALTH_TEXT, SOURCE_NAME } from './sourceLabels'
 
 defineProps({
   sources: { type: Array, default: () => [] },
@@ -9,7 +10,6 @@ defineProps({
   loading: { type: Boolean, default: false },
 })
 
-const SOURCE_NAME = { DISASTER_SMS: '긴급재난문자', SAFE182: '안전Dream' }
 const RESULT_TEXT = {
   OK: '정상',
   OK_EMPTY: '정상(0건)',
@@ -26,14 +26,13 @@ const REASON_TEXT = {
   NO_DATA_YET: '첫 변환 확인 대기',
   MAPPING_WRONG: '변환 틀림',
 }
-const HEALTH_TEXT = { OK: '정상', WARN: '주의', FAIL: '장애' }
 const when = (iso) => (iso ? timeAgo(iso) : '없음')
 </script>
 
 <template>
-  <section class="sync" aria-label="동기화 상태">
-    <h3>동기화 상태</h3>
-    <SkeletonList v-if="loading" :rows="2" label="동기화 상태를 불러오는 중" />
+  <section class="sync" aria-label="경보 받는 상태">
+    <h2>경보 받는 상태</h2>
+    <SkeletonList v-if="loading" :rows="2" label="경보 받는 상태를 불러오는 중" />
     <p v-else-if="!sources.length" class="empty">상태를 불러오지 못했습니다.</p>
     <article v-for="s in sources" :key="s.source" class="src">
       <header>
@@ -60,9 +59,9 @@ const when = (iso) => (iso ? timeAgo(iso) : '없음')
   display: grid;
   gap: 8px;
 }
-h3 {
+h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 17px;
 }
 .src {
   padding: 10px 12px;

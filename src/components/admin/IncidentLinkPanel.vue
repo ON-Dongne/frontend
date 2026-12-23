@@ -82,7 +82,7 @@ function unlink(incidentId) {
     </form>
     <p class="note">가린 이름·성별·나이·실종 날짜·시군구가 모두 같으면 자동으로 묶이고, 그 밖에는 여기서 확인해 묶습니다.</p>
 
-    <p v-if="!incidents.length" class="empty">묶인 사건이 없습니다.</p>
+    <p v-if="!incidents.length" class="empty">묶은 경보가 없어요.</p>
     <article v-for="g in incidents" :key="g.incidentId" class="item">
       <header>
         <strong>사건 #{{ g.incidentId }}</strong>
