@@ -15,9 +15,12 @@ export function getAlerts({ lat, lng, radiusKm } = {}) {
 }
 
 // 경보 상세. 해제되었거나 없는 경보(404 ALERT_NOT_FOUND)는 null이다. 그 밖의 실패는 그대로 던진다.
-export async function getAlert(alertId) {
+export async function getAlert(alertId, options = {}) {
   try {
-    return await request('GET', `/alerts/${alertId}`, { mock: () => alertDetailMock(alertId) })
+    return await request('GET', `/alerts/${alertId}`, {
+      ...options,
+      mock: () => alertDetailMock(alertId),
+    })
   } catch (e) {
     if (e.status === 404 && e.code === 'ALERT_NOT_FOUND') return null
     throw e

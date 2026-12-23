@@ -4,6 +4,7 @@
 import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import { createMockAlert, recreateSeed } from '@/api/admin'
 import { getAlert } from '@/api/alerts'
+import { useRealtime } from '@/composables/useRealtime'
 import { addressOf } from '@/utils/kakaoMap'
 import { GENDER, missingAtText, outfitTexts } from '@/utils/format'
 import { excerptOf, markWords } from '@/utils/markWords'
@@ -231,6 +232,7 @@ function watchExtraction(alertId) {
   const run = pollRun
   let count = 0
   result.value = { alertId, state: 'PENDING', alert: null }
+  realtime.start()
 
   const poll = async () => {
     count++
@@ -241,7 +243,11 @@ function watchExtraction(alertId) {
       alert = e.status === 404 ? null : undefined // 일시적인 실패는 다음 차례에 다시 본다
     }
     if (run !== pollRun) return
-    const state = alert === null ? 'GONE' : alert?.appearance?.extractStatus
+    if (alert === null) {
+      endIssued(alertId)
+      return
+    }
+    const state = alert?.appearance?.extractStatus
     if (state && state !== 'PENDING') {
       result.value = { alertId, state, alert }
     } else if (count >= POLL_MAX) {
@@ -256,6 +262,32 @@ function watchExtraction(alertId) {
 function stopPolling() {
   pollRun++
   clearTimeout(pollTimer)
+}
+
+// 보낸 경보를 보여 주는 동안 다른 곳에서 해제하면 원문, 사진, 옷차림을 바로 지운다 (FR-020)
+const realtime = useRealtime({
+  mode: 'public',
+  alertId: () => result.value?.alertId ?? null,
+  onEvent(msg) {
+    if (msg?.type === 'ALERT_RELEASED') endIssued(msg.alertId)
+  },
+  async onResync() {
+    const id = result.value?.alertId
+    if (id == null) return
+    try {
+      const latest = await getAlert(id, { suppressToast: true })
+      if (latest?.status !== 'ACTIVE') endIssued(id)
+    } catch {
+      // 일시적인 실패는 다음 차례에 다시 본다
+    }
+  },
+})
+
+function endIssued(alertId) {
+  if (Number(alertId) !== Number(result.value?.alertId)) return
+  stopPolling()
+  realtime.stop()
+  result.value = { alertId: result.value.alertId, state: 'GONE', alert: null }
 }
 
 async function makeSeed() {
