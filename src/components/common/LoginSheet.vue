@@ -68,16 +68,6 @@ async function handleDemoLogin(role) {
 
     <p v-if="errorText" class="err" role="alert">{{ errorText }}</p>
 
-    <!-- 시험용 로그인은 서버 설정으로 켠 환경에서만 보인다 -->
-    <div v-if="user.authConfig.demoLoginEnabled" class="demo-actions">
-      <AppButton variant="on" :disabled="submitting" @click="handleDemoLogin('USER')">
-        시민 1로 시작하기
-      </AppButton>
-      <AppButton variant="on" :disabled="submitting" @click="handleDemoLogin('ADMIN')">
-        관리자로 시작하기
-      </AppButton>
-    </div>
-
     <AppButton
       variant="kakao"
       :disabled="submitting || !user.authConfig.kakaoEnabled"
@@ -90,6 +80,18 @@ async function handleDemoLogin(role) {
     </p>
 
     <AppButton variant="ghost" :disabled="submitting" @click="close">나중에 할게요</AppButton>
+
+    <!-- 서버 설정으로 켠 환경에서만 카카오와 구분해 작게 보인다 (002 FR-004) -->
+    <div
+      v-if="user.authConfig.demoLoginEnabled"
+      class="demo"
+      role="group"
+      aria-label="시연용 로그인"
+    >
+      <span>시연용 로그인</span>
+      <button type="button" :disabled="submitting" @click="handleDemoLogin('USER')">시민</button>
+      <button type="button" :disabled="submitting" @click="handleDemoLogin('ADMIN')">관리자</button>
+    </div>
   </ModalSheet>
 </template>
 
@@ -137,12 +139,31 @@ async function handleDemoLogin(role) {
   font-size: 12px;
   color: var(--mute);
 }
-.demo-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.demo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
+  margin-top: 8px;
+  color: var(--mute);
+  font-size: 13px;
 }
-.demo-actions .btn {
-  font-size: 15px;
+.demo button {
+  min-width: 56px;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.demo button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.demo button:focus-visible {
+  outline: 2px solid var(--on);
 }
 </style>

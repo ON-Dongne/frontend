@@ -17,6 +17,8 @@ const props = defineProps({
   alertId: { type: [Number, String], required: true },
   initialAlert: { type: Object, default: null },
   label: { type: String, default: '수색 참여하기' },
+  // side 자리에 더 중요한 버튼이 있을 때 참여 버튼을 작게 둔다
+  secondary: { type: Boolean, default: false },
 })
 const emit = defineEmits(['alert-released'])
 
@@ -181,8 +183,9 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
     <div class="join-row">
       <slot name="side" />
       <AppButton
-        variant="on"
+        :variant="secondary ? 'outline' : 'on'"
         class="join-btn"
+        :class="{ secondary }"
         :disabled="busy || (!isSearchingThis && isJoinBlocked)"
         :loading="busy && !isSearchingThis"
         loading-text="위치 확인 중"
@@ -215,6 +218,9 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
   flex: 1;
   min-height: 52px;
   margin-top: 0;
+}
+.join-btn.secondary {
+  flex: 0 0 34%;
 }
 .conflict-box {
   margin-bottom: 8px;

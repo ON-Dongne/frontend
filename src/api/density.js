@@ -37,6 +37,17 @@ export const getAlertDensity = (alertId, options = {}) =>
     mock: () => buildMockDensity(alertId),
   })
 
+// 공개된 발길이 하나라도 있는 진행 중 경보 번호 (004 contracts/density.md 1-1)
+export const getFootprintAlertIds = (options = {}) =>
+  request('GET', '/alerts/footprints', {
+    ...options,
+    mock: () => ({
+      alertIds: alerts
+        .filter((a) => a.status === 'ACTIVE' && buildMockDensity(a.alertId)?.cells.length)
+        .map((a) => a.alertId),
+    }),
+  })
+
 export const injectSyntheticTracks = (alertId, body, options = {}) =>
   request('POST', `/admin/alerts/${alertId}/synthetic-tracks`, {
     ...options,

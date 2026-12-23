@@ -15,6 +15,8 @@ const props = defineProps({
   near: { type: Object, default: null },
   // 본인 길 { lines, loose }. 수색 화면에서만 넘긴다
   myRoad: { type: Object, default: null },
+  // 눈에 띄게 할 안 간 길 한 줄 [[위도, 경도], ...]
+  picked: { type: Array, default: null },
 })
 
 const LEVELS = [1, 2, 3]
@@ -38,6 +40,7 @@ const todo = []
 const strips = []
 const walked = []
 const mine = []
+const halo = []
 
 function wipe(shapes) {
   shapes.forEach((shape) => shape.setMap(null))
@@ -126,6 +129,25 @@ function drawMine() {
   )
 }
 
+function drawPicked() {
+  wipe(halo)
+  if (!canDraw() || !props.picked) return
+  halo.push(
+    ...stroke([props.picked], {
+      strokeWeight: 22,
+      strokeColor: CANVAS_TOKENS.ROAD_TODO,
+      strokeOpacity: 0.28,
+      zIndex: 1,
+    }),
+    ...stroke([props.picked], {
+      strokeWeight: 4.5,
+      strokeColor: CANVAS_TOKENS.ROAD_TODO,
+      strokeStyle: 'shortdash',
+      zIndex: 2,
+    }),
+  )
+}
+
 // 걷는 동안 위치가 올 때마다 다시 그리지 않도록 10m 넘게 움직였을 때만 기준을 옮긴다
 const nearAt = ref(null)
 watch(
@@ -167,10 +189,11 @@ watch(
 )
 watch(stripWidth, (strokeWeight) => strips.forEach((strip) => strip.setOptions({ strokeWeight })))
 watch([() => props.map, () => props.kakao, () => props.myRoad], drawMine, { immediate: true })
+watch([() => props.map, () => props.kakao, () => props.picked], drawPicked, { immediate: true })
 
 onBeforeUnmount(() => {
   stopZoom?.()
-  ;[todo, strips, walked, mine].forEach(wipe)
+  ;[todo, strips, walked, mine, halo].forEach(wipe)
 })
 </script>
 

@@ -59,6 +59,31 @@ export function splitTodo(pieces, doneIds, center, nearM) {
   return { near, far }
 }
 
+const lengthM = (line) =>
+  line.reduce((sum, point, i) => {
+    if (!i) return 0
+    const [from, to] = [line[i - 1], point].map(([lat, lng]) => ({ lat, lng }))
+    return sum + metersFrom(from, to)
+  }, 0)
+
+/** 안 간 길을 center에서 가까운 줄부터 하나씩 보여 줄 순서. 골목을 먼저 두고 짧은 토막은 뺀다 */
+export function todoLinesByDistance(pieces, doneIds, center, minM = 30) {
+  const todo = pieces.filter((piece) => !doneIds.has(piece.id))
+  const byDistance = (group) =>
+    joinPieces(group)
+      .filter((line) => lengthM(line) >= minM)
+      .map((line) => [
+        line,
+        Math.min(...line.map(([lat, lng]) => metersFrom(center, { lat, lng }))),
+      ])
+      .toSorted(([, a], [, b]) => a - b)
+      .map(([line]) => line)
+  return [
+    ...byDistance(todo.filter((piece) => piece.kind === 'ALLEY')),
+    ...byDistance(todo.filter((piece) => piece.kind !== 'ALLEY')),
+  ]
+}
+
 function middle({ path }) {
   const from = path[0]
   const to = path.at(-1)
