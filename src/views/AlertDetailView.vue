@@ -3,9 +3,9 @@
 import { ref, shallowRef, markRaw, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAlert } from '@/api/alerts'
-import { getAlertDensity } from '@/api/density'
 import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useRealtime } from '@/composables/useRealtime'
+import { useRoadFootprints } from '@/composables/useRoadFootprints'
 import { useSearchStore } from '@/stores/search'
 import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/format'
 import { goBack, goRoot } from '@/utils/navigation'
@@ -20,6 +20,8 @@ import ReportButton from '@/components/alert/ReportButton.vue'
 import Call112Button from '@/components/alert/Call112Button.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
 import DensityLegend from '@/components/search/DensityLegend.vue'
+import MapAttribution from '@/components/search/MapAttribution.vue'
+import RoadFootprintLayer from '@/components/search/RoadFootprintLayer.vue'
 import ApproxAreaLayer from '@/components/alert/ApproxAreaLayer.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
 
@@ -39,9 +41,6 @@ const loading = ref(true)
 const failed = ref(false)
 // 해제를 확인한 경보만 해제됐다고 말한다. 처음부터 없는 번호는 해제인지 알 수 없다
 const releasedHere = ref(false)
-const densityCells = ref([])
-// 실시간으로 받은 발길 횟수. 먼저 보낸 조회가 늦게 끝나 새 발길을 덮지 않게 한다
-let densityPushes = 0
 const mapCtx = shallowRef({ map: null, kakao: null })
 
 function onMapReady(ctx) {
@@ -51,47 +50,25 @@ function onMapReady(ctx) {
   }
 }
 
-async function loadDensity(id, seq) {
-  const pushesBefore = densityPushes
-  try {
-    const res = await getAlertDensity(id, { suppressToast: true })
-    if (!res) {
-      endReleased(id)
-      if (isLatest(seq)) {
-        alert.value = null
-        densityCells.value = []
-      }
-      return
-    }
-    if (!isLatest(seq) || isEnded(id) || releasedInSearch(id)) return
-    if (densityPushes !== pushesBefore) return
-    densityCells.value = Array.isArray(res.cells) ? res.cells : []
-  } catch (err) {
-    if (err?.status === 404 || err?.code === 'ALERT_NOT_FOUND') {
-      endReleased(id)
-      if (isLatest(seq)) {
-        alert.value = null
-        densityCells.value = []
-      }
-      return
-    }
-    if (isLatest(seq) && densityPushes === pushesBefore) densityCells.value = []
-  }
-}
+const footprints = useRoadFootprints({
+  alert,
+  onGone(id) {
+    endReleased(id)
+    if (Number(alert.value?.alertId) === id) alert.value = null
+  },
+})
+const { mode, roadStatus, cells, lines, offRoadCells, pieces, attribution } = footprints
 
 const realtime = useRealtime({
   mode: 'public',
   alertId: () => alert.value?.alertId ?? null,
   onEvent(msg) {
     if (!msg) return
-    if (msg.type === 'DENSITY_UPDATED' && Number(msg.alertId) === Number(alert.value?.alertId)) {
-      densityPushes += 1
-      densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
-    }
+    if (msg.type === 'DENSITY_UPDATED') footprints.apply(msg)
     if (msg.type === 'ALERT_RELEASED' && Number(msg.alertId) === Number(alert.value?.alertId)) {
       endReleased(msg.alertId)
       alert.value = null
-      densityCells.value = []
+      footprints.clear()
       realtime.stop()
     }
   },
@@ -105,19 +82,14 @@ const realtime = useRealtime({
         if (!latest) endReleased(currentId)
         else markEnded(currentId)
         alert.value = null
-        densityCells.value = []
+        footprints.clear()
         realtime.stop()
         return
       }
-      const pushesBefore = densityPushes
-      const res = await getAlertDensity(currentId, { suppressToast: true })
-      if (
-        res &&
-        Number(alert.value?.alertId) === Number(currentId) &&
-        densityPushes === pushesBefore
-      ) {
-        densityCells.value = Array.isArray(res.cells) ? res.cells : []
-      }
+      if (Number(alert.value?.alertId) !== Number(currentId)) return
+      // 003이 대략 위치를 정확한 위치로 바꿀 수 있다
+      if (latest.coordPrecision !== alert.value.coordPrecision) alert.value = latest
+      await footprints.reload()
     } catch {
       // 일시 통신 오류는 다음 재동기화에서 다시 확인한다
     }
@@ -130,7 +102,7 @@ async function load() {
   const seq = begin()
   realtime.stop()
   alert.value = null
-  densityCells.value = []
+  footprints.clear()
   mapCtx.value = { map: null, kakao: null }
   loading.value = true
   failed.value = false
@@ -145,7 +117,7 @@ async function load() {
     // 발길을 기다리는 동안에도 해제를 바로 받도록 로딩을 끝내고 실시간 연결부터 연다
     loading.value = false
     realtime.start()
-    await loadDensity(data.alertId, seq)
+    await footprints.open(data.alertId)
   } catch {
     if (isLatest(seq)) failed.value = true
   } finally {
@@ -162,7 +134,7 @@ watch(
   (ended) => {
     if (ended) {
       alert.value = null
-      densityCells.value = []
+      footprints.clear()
       realtime.stop()
     }
   },
@@ -209,6 +181,13 @@ const approxCenter = computed(() =>
 )
 const miniMapCenter = computed(() =>
   hasCoords.value ? { lat: alert.value.lastSeenLat, lng: alert.value.lastSeenLng } : null,
+)
+// 진한 점선으로 보일 목격 지점 둘레
+const NEAR_M = 200
+const near = computed(() =>
+  hasCoords.value && precision.value === 'EXACT'
+    ? { ...miniMapCenter.value, radiusM: NEAR_M }
+    : null,
 )
 const miniMapMarkers = computed(() =>
   hasCoords.value && precision.value !== 'REGION'
@@ -291,17 +270,31 @@ const miniMapMarkers = computed(() =>
       >
         <template #layers>
           <ApproxAreaLayer :map="mapCtx.map" :kakao="mapCtx.kakao" :center="approxCenter" />
-          <DensityLayer
+          <RoadFootprintLayer
+            v-if="mode === 'ROADS'"
             :map="mapCtx.map"
             :kakao="mapCtx.kakao"
-            :cells="densityCells"
-            :show-legend="false"
+            :lines="lines"
+            :off-road-cells="offRoadCells"
+            :pieces="pieces"
+            :near="near"
+          />
+          <DensityLayer
+            v-else
+            :map="mapCtx.map"
+            :kakao="mapCtx.kakao"
+            :cells="cells"
             :auto-fit="precision !== 'REGION'"
             :fit-key="alert.alertId"
           />
+          <MapAttribution :attribution="attribution" />
         </template>
       </KakaoMap>
-      <DensityLegend />
+      <DensityLegend
+        :mode="mode"
+        :road-status="roadStatus"
+        :show-off-road="offRoadCells.length > 0"
+      />
       <RouterLink
         :to="{ name: 'status', query: { alertId: String(alert.alertId) } }"
         class="more-link"

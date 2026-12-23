@@ -29,9 +29,16 @@
   --go-ink: light-dark(#92400e, #fcd34d);
   --danger: light-dark(#d92d20, #f04438);
   --me: light-dark(#2f6fed, #60a5fa);
-  --density-1: #fde68a;
+  /* 발길: 1~2명 초록, 3~4명 주황, 5명 이상 빨강 (008) */
+  --density-1: #22b45a;
   --density-2: #f59e0b;
-  --density-3: #dc2626;
+  --density-3: #e02d2d;
+  --density-1-edge: #14532d;
+  --density-2-edge: #92400e;
+  --density-3-edge: #7f1d1d;
+  /* 아직 발길이 확인되지 않은 길 */
+  --road-todo: #2f6fed;
+  --road-todo-far: #8db0f7;
   --unknown: light-dark(#9ca3af, #6b7280);
   --kakao: #fee500;
   --on-fg: #ffffff;

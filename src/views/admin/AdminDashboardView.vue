@@ -7,11 +7,15 @@ import {
   getAdminDashboard,
   getAdminMetricsOrMock,
 } from '@/api/admin'
-import { getAlertDensity, injectSyntheticTracks, deleteSyntheticTracks } from '@/api/density'
+import { injectSyntheticTracks, deleteSyntheticTracks } from '@/api/density'
 import { useRealtime } from '@/composables/useRealtime'
+import { useRoadFootprints } from '@/composables/useRoadFootprints'
 import { useToastStore } from '@/stores/toast'
 import { personLabel } from '@/utils/format'
 import DensityLayer from '@/components/search/DensityLayer.vue'
+import DensityLegend from '@/components/search/DensityLegend.vue'
+import MapAttribution from '@/components/search/MapAttribution.vue'
+import RoadFootprintLayer from '@/components/search/RoadFootprintLayer.vue'
 import AdminReportFeed from '@/components/admin/AdminReportFeed.vue'
 import KpiRow from '@/components/admin/KpiRow.vue'
 import SkeletonBar from '@/components/skeleton/SkeletonBar.vue'
@@ -46,11 +50,10 @@ const reportsLoading = ref(false)
 // 처음 불러오는 동안 '없습니다'나 '불러오지 못했습니다'를 먼저 보이지 않게 한다
 const alertsLoaded = ref(false)
 const dashboardLoaded = ref(false)
-const densityCells = ref([])
 const selectedReportId = ref(null)
 
 const syntheticCount = ref(50)
-const syntheticPoints = ref(20)
+const syntheticPoints = ref(60)
 const syntheticBusy = ref(false)
 const syntheticResult = ref(null)
 
@@ -64,6 +67,16 @@ const newAlertRoute = computed(() =>
 const selectedAlert = computed(
   () => alerts.value.find((a) => Number(a.alertId) === Number(selectedAlertId.value)) ?? null,
 )
+
+// 008: 고른 경보의 길만 그린다
+const footprints = useRoadFootprints({ alert: selectedAlert })
+const { mode, roadStatus, cells, lines, offRoadCells, pieces, attribution } = footprints
+const NEAR_M = 200
+const near = computed(() => {
+  const a = selectedAlert.value
+  if (!a || a.coordPrecision !== 'EXACT' || a.lastSeenLat == null) return null
+  return { lat: a.lastSeenLat, lng: a.lastSeenLng, radiusM: NEAR_M }
+})
 
 // 진행 중 경보 전부(공개 여부 상관없이). 공개 경보만이 아니라 숨긴 경보도 관제 대상이다
 const pendingAlerts = computed(() => alerts.value.filter((a) => a.visibility === 'PENDING_REVIEW'))
@@ -158,22 +171,6 @@ async function loadAlertReports(alertId) {
   }
 }
 
-async function loadDensity(alertId) {
-  if (alertId == null) {
-    densityCells.value = []
-    return
-  }
-  try {
-    const res = await getAlertDensity(alertId, { suppressToast: true })
-    if (Number(alertId) !== Number(selectedAlertId.value)) return
-    densityCells.value = Array.isArray(res?.cells) ? res.cells : []
-  } catch {
-    if (Number(alertId) === Number(selectedAlertId.value)) {
-      densityCells.value = []
-    }
-  }
-}
-
 async function loadDashboard() {
   try {
     dashboard.value = await getAdminDashboard({ suppressToast: true })
@@ -215,7 +212,7 @@ async function resyncAll() {
   await Promise.all([
     loadMetrics(selectedAlertId.value),
     loadAlertReports(selectedAlertId.value),
-    loadDensity(selectedAlertId.value),
+    footprints.reload(),
   ])
 }
 
@@ -238,9 +235,7 @@ const {
   },
   onEvent(msg) {
     if (!msg) return
-    if (msg.type === 'DENSITY_UPDATED' && Number(msg.alertId) === Number(selectedAlertId.value)) {
-      densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
-    }
+    if (msg.type === 'DENSITY_UPDATED') footprints.apply(msg)
     if (msg.type === 'REPORT_UPDATED') {
       if (Number(msg.alertId) === Number(selectedAlertId.value)) {
         loadAlertReports(selectedAlertId.value)
@@ -260,7 +255,7 @@ const {
     if (msg.type === 'ALERT_RELEASED') {
       if (Number(msg.alertId) === Number(selectedAlertId.value)) {
         reports.value = []
-        densityCells.value = []
+        footprints.clear()
         selectedReportId.value = null
       }
       // 해제 통지가 해제 응답보다 먼저 오면 해제 버튼이 목록과 함께 사라져 released를 못 보낼 수 있다. 이력은 통지로도 다시 불러온다
@@ -339,7 +334,7 @@ function onReleaseRetried(item, fromHistory = false) {
 async function onInjectSynthetic() {
   if (!isSelectedTest.value || syntheticBusy.value) return
   const count = Math.min(500, Math.max(1, Number(syntheticCount.value) || 50))
-  const points = Math.min(200, Math.max(2, Number(syntheticPoints.value) || 20))
+  const points = Math.min(200, Math.max(2, Number(syntheticPoints.value) || 60))
   syntheticBusy.value = true
   try {
     const res = await injectSyntheticTracks(selectedAlertId.value, {
@@ -351,7 +346,7 @@ async function onInjectSynthetic() {
     })
     syntheticResult.value = { kind: 'INJECT', ...res }
     toast.show(`합성 참여자 ${res.participantCount}명 투입 (${res.elapsedMs}ms)`, 'info')
-    await loadDensity(selectedAlertId.value)
+    await footprints.reload()
   } catch (err) {
     toast.show(err?.message || '합성 경로 투입에 실패했습니다.', 'error')
   } finally {
@@ -366,7 +361,7 @@ async function onDeleteSynthetic() {
     const res = await deleteSyntheticTracks(selectedAlertId.value)
     syntheticResult.value = { kind: 'DELETE', ...res }
     toast.show(`합성 참여자 ${res.deletedSyntheticSessions}명 삭제 완료`, 'info')
-    await loadDensity(selectedAlertId.value)
+    await footprints.reload()
   } catch (err) {
     toast.show(err?.message || '합성 경로 삭제에 실패했습니다.', 'error')
   } finally {
@@ -380,12 +375,16 @@ watch(selectedAlertId, (nextId) => {
   if (nextId != null) {
     loadMetrics(nextId)
     loadAlertReports(nextId)
-    loadDensity(nextId)
   } else {
     reports.value = []
-    densityCells.value = []
   }
 })
+
+// 검증 전 경보는 발길을 조회할 수 없다. 공개로 바뀌면 다시 연다
+watch(
+  () => [selectedAlertId.value, selectedAlert.value?.visibility],
+  ([nextId]) => footprints.open(nextId),
+)
 
 onMounted(async () => {
   await resyncAll()
@@ -500,15 +499,26 @@ watch(TABS, () => nextTick(updateTabsMore))
           @select-marker="onSelectMarker"
         >
           <template #layers>
-            <DensityLayer
+            <RoadFootprintLayer
+              v-if="mode === 'ROADS'"
               :map="mapCtx.map"
               :kakao="mapCtx.kakao"
-              :cells="densityCells"
-              :show-legend="true"
+              :lines="lines"
+              :off-road-cells="offRoadCells"
+              :pieces="pieces"
+              :near="near"
             />
+            <DensityLayer v-else :map="mapCtx.map" :kakao="mapCtx.kakao" :cells="cells" />
+            <MapAttribution :attribution="attribution" />
           </template>
           <p class="map-fallback">지도를 불러오지 못했어요. 우측 피드에서 제보를 확인할 수 있습니다.</p>
         </AdminAlertMap>
+        <DensityLegend
+          v-if="roadStatus || mode === 'CELLS'"
+          :mode="mode"
+          :road-status="roadStatus"
+          :show-off-road="offRoadCells.length > 0"
+        />
 
         <section v-if="isSelectedTest" class="synthetic-box">
           <div class="syn-head">

@@ -2,7 +2,7 @@
 // S-08 가운데 지도 (003 FR-023). 진행 중 경보 핀을 모두 올리고, TEST는 다른 색, 대략 위치(REGION)는 점선 원으로 그린다.
 // 좌표를 모르는 경보(NONE)는 핀이 없다. 004 밀집도 레이어는 layers 슬롯으로 끼운다(map, kakao를 넘긴다).
 // extraMarkers는 KakaoMap markers 형식 그대로(제보 핀 등) 넘긴다.
-import { shallowRef, markRaw, watch, onBeforeUnmount } from 'vue'
+import { shallowRef, markRaw, computed, watch, onBeforeUnmount } from 'vue'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import { CANVAS_TOKENS } from '@/styles/canvasTokens'
 import { PRECISION_TEXT, REGION_RADIUS_M } from '@/utils/coordPrecision'
@@ -16,6 +16,9 @@ const props = defineProps({
   label: { type: String, default: '' },
 })
 const emit = defineEmits(['select-alert', 'select-marker', 'ready'])
+
+// 전체를 볼 때는 6단계, 경보를 고르면 골목이 보이게 4단계로 연다 (008)
+const level = computed(() => (props.selectedAlertId == null ? 6 : 4))
 
 const ctx = shallowRef({ map: null, kakao: null })
 let drawn = []
@@ -96,7 +99,7 @@ onBeforeUnmount(() => {
   <div class="admin-map">
     <KakaoMap
       :center="center"
-      :level="6"
+      :level="level"
       :height="height"
       :markers="extraMarkers"
       :label="label || '관제 지도'"

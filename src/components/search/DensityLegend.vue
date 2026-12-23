@@ -1,76 +1,113 @@
 <script setup>
-// 발길 밀집도 범례 (004 FR-003). 지도 아래에 두고, 관제 지도에서는 DensityLayer가 지도 위에 얹는다
-defineProps({ showMine: { type: Boolean, default: false } })
+// 발길 범례 (008 contracts/frontend-components.md 3장). 견본은 지도에 그리는 선과 같은 모양이다
+import { computed } from 'vue'
 
-const LEVELS = ['안 감', '1~2명', '3~4명', '5명+']
+const props = defineProps({
+  // ROADS면 골목길, CELLS면 네모 칸
+  mode: { type: String, default: 'ROADS' },
+  roadStatus: { type: String, default: null },
+  showMine: { type: Boolean, default: false },
+  showOffRoad: { type: Boolean, default: false },
+})
+
+const COUNTS = ['1~2명', '3~4명', '5명+']
+const cells = computed(() => props.mode === 'CELLS')
+// 정확한 목격 지점을 모르면 어디가 안 간 길인지 말할 수 없어 점선이 없다
+const hasTodo = computed(() => !cells.value && props.roadStatus !== 'NO_EXACT_LOCATION')
 </script>
 
 <template>
-  <div class="density-legend" role="note" aria-label="발길 밀집도 범례">
-    <p class="legend-title">많이 지나간 길일수록 진하게 보여요</p>
-    <div class="legend-items">
-      <span v-for="(name, i) in LEVELS" :key="name" class="legend-item">
-        <i class="swatch" :class="`swatch-${i}`" aria-hidden="true"></i>
-        {{ name }}
-      </span>
-      <span v-if="showMine" class="legend-item">
-        <i class="mine" aria-hidden="true"></i>
-        내 길
-      </span>
-    </div>
+  <div class="density-legend" role="note" aria-label="발길 범례">
+    <ul>
+      <li v-if="hasTodo"><i class="todo" aria-hidden="true"></i>안 간 길</li>
+      <li v-for="(name, i) in COUNTS" :key="name">
+        <i :class="[cells ? 'cell' : 'line', `level-${i + 1}`]" aria-hidden="true"></i>{{ name }}
+      </li>
+      <li v-if="showMine"><i class="mine" aria-hidden="true"></i>내 길</li>
+      <li v-if="showOffRoad && !cells">
+        <i class="off-road" aria-hidden="true"></i>길 표시가 없는 곳
+      </li>
+    </ul>
+    <template v-if="hasTodo">
+      <b>점선 길은 아직 발길이 확인되지 않았어요</b>
+      <p>가까운 길은 진하게 보여요 · ON동네 이웃들의 기록이에요</p>
+      <p>막혔거나 위험해 보이면 들어가지 말고 주변을 먼저 살펴 주세요</p>
+    </template>
+    <template v-else>
+      <b v-if="cells">이 지역은 골목 표시를 할 수 없어 지나간 곳을 네모로 보여 드려요</b>
+      <b v-else>정확한 목격 지점이 알려지지 않아 지나간 길만 보여요</b>
+      <p>ON동네 이웃들의 기록이에요</p>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .density-legend {
   color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
 }
-.legend-title {
-  margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.legend-items {
+ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  font-size: 12px;
-  color: var(--mute);
+  gap: 2px 12px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
 }
-.legend-item {
+li {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   white-space: nowrap;
 }
-.swatch {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  border: 1px solid var(--line);
+b {
+  display: block;
+  font-size: 14px;
 }
-.swatch-0 {
-  background: var(--card);
-  border-color: var(--mute);
+p {
+  margin: 0;
+  color: var(--mute);
+  font-size: 12px;
 }
-.swatch-1 {
-  background: var(--density-1);
-  border-color: var(--density-2);
+i {
+  flex: none;
+  width: 18px;
+  border-radius: 99px;
 }
-.swatch-2 {
-  background: var(--density-2);
-  border-color: var(--go);
-}
-.swatch-3 {
-  background: var(--density-3);
-  border-color: var(--density-3);
+.todo {
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--road-todo) 0 8px, transparent 8px 10px);
 }
 .mine {
-  width: 16px;
-  height: 4px;
-  border-radius: 2px;
+  height: 5px;
   background: var(--me);
+}
+.off-road {
+  height: 12px;
+  background: var(--density-1);
+  opacity: 0.42;
+}
+.level-1 {
+  height: 7px;
+  border: 1px solid var(--density-1-edge);
+  background: var(--density-1);
+}
+.level-2 {
+  height: 9px;
+  border: 1px solid var(--density-2-edge);
+  background: var(--density-2);
+}
+.level-3 {
+  height: 11px;
+  border: 1px solid var(--density-3-edge);
+  background: var(--density-3);
+}
+.cell {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+  border-radius: 3px;
 }
 </style>
