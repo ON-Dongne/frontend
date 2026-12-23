@@ -1,5 +1,8 @@
 /* ON동네 확정 브랜드 팔레트 (artifact/02_design/brand-mascot.md & contracts/frontend-common.md) */
-:root {
+/* .light-area: 다크 모드에서도 밝은 색을 쓰는 영역. 빌드하면 light-dark()가 변수를 선언한 곳에서 정해지므로,
+   영역에 color-scheme만 주면 바뀌지 않는다. 그래서 같은 변수를 영역에서 다시 선언한다 */
+:root,
+.light-area {
   color-scheme: light dark;
 
   --brand: light-dark(#1e3a8a, #60a5fa);
@@ -58,4 +61,8 @@
   --z-search-bar: 30;
   --z-toast: 40;
   --z-sheet: 50;
+}
+
+.light-area {
+  color-scheme: light;
 }
