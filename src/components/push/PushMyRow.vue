@@ -15,14 +15,13 @@ const detail = computed(() => {
   if (state.value === 'NEEDS_INSTALL') return '홈 화면에 추가하면 켤 수 있어요'
   return user.isAuthenticated ? '경보가 뜨면 알려 드려요' : '로그인하지 않아도 켤 수 있어요'
 })
-const canOpen = computed(() => state.value === 'ON' || state.value === 'OFF')
 </script>
 
 <template>
   <template v-if="state !== 'HIDDEN'">
     <component
-      :is="canOpen ? 'button' : 'div'"
-      :type="canOpen ? 'button' : undefined"
+      :is="state === 'UNSUPPORTED' ? 'div' : 'button'"
+      :type="state === 'UNSUPPORTED' ? undefined : 'button'"
       class="card push-row"
       @click="openSheet"
     >
@@ -30,7 +29,7 @@ const canOpen = computed(() => state.value === 'ON' || state.value === 'OFF')
         <b>우리 동네 알림</b>
         <span class="sub">{{ detail }}</span>
       </span>
-      <span v-if="canOpen" class="state" :class="{ live: state === 'ON' }">
+      <span v-if="state !== 'UNSUPPORTED'" class="state" :class="{ live: state === 'ON' }">
         {{ state === 'ON' ? '켜짐' : '켜기' }} <span aria-hidden="true">›</span>
       </span>
     </component>

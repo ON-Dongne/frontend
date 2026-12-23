@@ -14,6 +14,7 @@ import GlobalToast from '@/components/common/GlobalToast.vue'
 import LoginSheet from '@/components/common/LoginSheet.vue'
 
 const PushSetupSheet = defineAsyncComponent(() => import('@/components/push/PushSetupSheet.vue'))
+const PushHelpSheet = defineAsyncComponent(() => import('@/components/push/PushHelpSheet.vue'))
 
 const AUTH_RETRY_INTERVAL_MS = 5000
 
@@ -120,5 +121,6 @@ onBeforeUnmount(() => {
     <GlobalToast />
     <LoginSheet />
     <PushSetupSheet v-if="pushSheet === 'setup'" />
+    <PushHelpSheet v-else-if="pushSheet" />
   </Teleport>
 </template>

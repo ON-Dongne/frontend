@@ -60,12 +60,12 @@ const client = createPushClient({
   storage,
 })
 
-// 열려 있는 창: setup(동네 고르기)
+// 열려 있는 창: setup(동네 고르기), install(아이폰 추가 순서), blocked(다시 켜는 방법)
 const sheet = ref(null)
 
 /** 켜기, 바꾸기를 누르면 이 휴대폰에 맞는 창을 연다 */
 function openSheet() {
-  const kinds = { ON: 'setup', OFF: 'setup' }
+  const kinds = { NEEDS_INSTALL: 'install', BLOCKED: 'blocked', ON: 'setup', OFF: 'setup' }
   client.refreshPermission()
   sheet.value = kinds[state.value] ?? null
 }
@@ -87,6 +87,7 @@ export function usePushAlerts() {
     clearJustOn: () => (data.justOn = false),
     sheet: readonly(sheet),
     openSheet,
+    showSheet: (kind) => (sheet.value = kind),
     closeSheet: () => (sheet.value = null),
     setDemo,
   }

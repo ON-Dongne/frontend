@@ -56,7 +56,7 @@ async function toggle() {
     <p v-else-if="state === 'UNSUPPORTED'">이 브라우저에서는 알림을 받을 수 없어요.</p>
     <template v-else>
       <p>먼저 이 휴대폰에서 우리 동네 알림을 켜 주세요</p>
-      <button v-if="state === 'OFF'" type="button" class="go" @click="openSheet">알림 켜기</button>
+      <button type="button" class="go" @click="openSheet">알림 켜기</button>
     </template>
   </section>
 </template>

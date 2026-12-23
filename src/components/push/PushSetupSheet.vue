@@ -12,7 +12,6 @@ import RadiusPicker from '@/components/common/RadiusPicker.vue'
 
 const NO_REGION = '지금은 동네를 확인할 수 없어요. 잠시 뒤 다시 눌러 주세요.'
 const NOTES = {
-  BLOCKED: '휴대폰 설정에서 알림을 허용한 뒤 다시 눌러 주세요.',
   DISMISSED: '휴대폰이 알림을 보내도 되는지 물으면 허용을 눌러 주세요.',
   UNAVAILABLE: '지금은 알림을 켤 수 없어요. 잠시 뒤 다시 눌러 주세요.',
   PUSH_SERVICE_NOT_ALLOWED: '이 브라우저에서는 알림을 받을 수 없어요.',
@@ -20,7 +19,7 @@ const NOTES = {
   NETWORK_ERROR: '인터넷 연결을 확인해 주세요.',
 }
 
-const { state, place, turnOn, change, turnOff, closeSheet } = usePushAlerts()
+const { state, place, turnOn, change, turnOff, showSheet, closeSheet } = usePushAlerts()
 const { coords, denied, locate } = useGeolocation()
 
 const changing = state.value === 'ON'
@@ -95,7 +94,8 @@ const save = () =>
       await (changing ? change : turnOn)(region.value, radiusKm.value)
       closeSheet()
     } catch (err) {
-      note.value = NOTES[err.code] ?? NO_REGION
+      if (err.code === 'BLOCKED') showSheet('blocked')
+      else note.value = NOTES[err.code] ?? NO_REGION
     }
   })
 
