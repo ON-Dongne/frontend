@@ -50,6 +50,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//, /^\/ws\//],
         runtimeCaching: [],
       },
+      includeAssets: ['splash-mascot.webp'],
     }),
   ],
   resolve: {

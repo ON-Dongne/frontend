@@ -6,10 +6,55 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#1E3A8A">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+    <!-- 글꼴을 받는 동안 첫 화면이 막히지 않게 나중에 적용한다 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css" media="print" onload="this.media='all'">
     <title>ON동네</title>
+    <!-- 앱을 처음 열 때 보이는 화면. 스크립트보다 먼저 그려야 해서 여기에 직접 두고, main.js가 첫 화면이 준비되면 지운다 -->
+    <link rel="preload" as="image" href="/splash-mascot.webp" type="image/webp">
+    <style>
+      :root { color-scheme: light dark; }
+      #splash {
+        position: fixed; inset: 0; z-index: 100;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+        padding-bottom: 24px;
+        background: #f6f8fb;
+        transition: opacity 0.18s;
+      }
+      #splash.done { opacity: 0; pointer-events: none; }
+      #splash .mascot { position: relative; height: min(276px, 45vh); aspect-ratio: 2 / 3; }
+      #splash img { position: relative; display: block; width: 100%; height: 100%; }
+      /* 전구 가운데에서 번지는 불빛 */
+      #splash .glow {
+        position: absolute; left: 56.5%; top: 6.4%; width: 300px; height: 300px; margin: -150px 0 0 -150px;
+        background: radial-gradient(circle closest-side, rgb(255 183 3 / 0.42), rgb(255 183 3 / 0.15) 45%, rgb(255 183 3 / 0));
+        animation: splash-on 0.7s ease-out;
+      }
+      #splash svg { position: relative; width: 200px; height: auto; }
+      #splash .on { fill: #f59e0b; }
+      #splash .town { fill: #1e3a8a; }
+      @keyframes splash-on { from { opacity: 0; transform: scale(0.4); } }
+      @media (prefers-color-scheme: dark) {
+        #splash { background: #0f1420; }
+        #splash .on { fill: #ffb703; }
+        #splash .town { fill: #fff; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash { transition: none; }
+        #splash .glow { animation: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="splash" role="img" aria-label="ON동네">
+      <div class="mascot">
+        <div class="glow"></div>
+        <img src="/splash-mascot.webp" alt="" width="496" height="744">
+      </div>
+      <svg viewBox="572 290 672 176" fill-rule="evenodd" aria-hidden="true">
+        <path class="on" d="M 630 297.9 C 593.5 306.9 572.4 336.6 572.6 378.5 C 572.9 427.2 603.7 459.1 650.5 459.2 C 697 459.2 728 427.1 728.3 378.5 C 728.7 321.4 683.8 284.7 630 297.9 M 759.7 297.9 C 755.1 299.3 751.2 302.8 749.6 307 C 746.8 313.9 747.2 446.1 749.9 450.7 C 755.8 460.4 772.5 460.7 778.6 451.3 C 780.3 448.8 780.5 444.7 781 402 L 781.5 355.5 797.5 379.7 C 849.1 458.1 844.9 452.2 850.9 455.2 C 861.4 460.5 874.5 458.3 880 450.3 L 882.5 446.6 882.5 377 C 882.5 310.3 882.4 307.3 880.5 304.3 C 874.3 294 855.7 294.6 850.9 305.3 C 849.1 309.2 849 312.4 849 355 C 848.9 398.8 848.8 400.4 847.1 398.1 C 846.1 396.9 832.3 375.7 816.4 351.2 C 800.5 326.6 785.9 305 783.9 303 C 778.7 297.6 768.1 295.4 759.7 297.9 M 637.8 327.8 C 596.9 341.4 597.3 415.9 638.4 427.5 C 668.9 436.2 693.3 413.9 693.3 377.5 C 693.2 341 667.5 318 637.8 327.8"/>
+        <path class="town" d="M 1222.1 291.7 C 1214.6 295.3 1214.9 292.2 1215.2 379.1 C 1215.4 451.1 1215.6 456.6 1217.2 459 C 1223.1 467.7 1240.1 465.2 1243 455.1 C 1245.2 447.5 1243.8 299 1241.5 295.6 C 1237.8 290.2 1228.8 288.4 1222.1 291.7 M 1181.1 293.2 C 1175.3 296.6 1175 298.4 1175 323.6 L 1175 346.8 1160.5 347.1 L 1146 347.5 1142.8 350.6 C 1138.8 354.6 1137.7 362.6 1140.4 367.9 C 1143 372.8 1146.9 374 1161.9 374 L 1174.9 374 1175.2 414.5 L 1175.5 455.1 1178.6 457.9 C 1186.4 464.9 1200.4 461.3 1202.3 451.8 C 1203.4 446.5 1203 304.8 1201.9 300.9 C 1199.9 293.4 1188.2 289.1 1181.1 293.2 M 925 295.8 C 918.6 299.2 918 301.8 918 325.4 C 918 356.6 917.6 356.3 949.7 356.8 L 971 357.1 971 363 L 971 369 940 369 L 909 369 905.9 371.7 C 900.4 376.6 900.9 386.7 906.8 390.6 C 909.6 392.5 1045.3 394.1 1058.6 392.5 C 1069.8 391.1 1075 379.6 1067.7 372.2 L 1064.9 369.5 1033.4 369.2 L 1002 368.9 1002 362.9 L 1002 357 1023.2 356.9 C 1052.2 356.9 1056 355.5 1056 344.8 C 1056 332.9 1056.4 333 998.5 333 C 944.4 333 948 333.5 948 325 C 948 316.4 944.3 317 999.7 317 L 1049.1 317 1052 314 C 1054.6 311.5 1055 310.4 1055 305.5 C 1055 300.5 1054.6 299.4 1052 296.9 L 1049.1 294 988.8 294 C 932.2 294 928.2 294.1 925 295.8 M 1094 300.6 C 1086.7 304.4 1086.9 302.2 1087.2 370.5 C 1087.5 439.4 1087.1 436.2 1095.5 440.5 C 1101.9 443.7 1142.4 442.5 1155.2 438.7 C 1165.2 435.8 1168.2 424.2 1161.2 415.9 C 1158.2 412.3 1160.1 412.4 1133.6 415 C 1125.1 415.8 1121 415.8 1119.3 415.1 L 1117 414 1116.7 360 L 1116.5 306 1113.2 302.8 C 1109.1 298.7 1099.8 297.6 1094 300.6 M 963.9 401 C 932.7 403.6 916.5 414.6 916.6 433.1 C 916.7 456.1 936.8 465.3 986.5 465.3 C 1036.1 465.3 1056.2 456 1056.3 432.9 C 1056.5 407.6 1023.2 396.1 963.9 401 M 968.9 422.9 C 950 424.8 942.3 430.4 949.3 437.4 C 957.9 446 1015.1 445.9 1023.6 437.3 C 1034.1 426.9 1005.5 419.4 968.9 422.9"/>
+      </svg>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
