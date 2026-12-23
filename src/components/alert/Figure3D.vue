@@ -449,9 +449,10 @@ onBeforeUnmount(() => stop())
 
 <template>
   <div>
-    <div class="figure" :class="{ compact: noOutfit }">
+    <!-- 다크 모드에서도 검정·남색 옷이 배경에 묻히지 않게 밝은 색을 쓴다. 옷 정보가 없으면 사진과 모형 칸만 밝다 -->
+    <div class="figure" :class="noOutfit ? 'compact' : 'light-area'">
       <div class="left">
-        <PersonPhoto class="photo" :url="photoUrl" />
+        <PersonPhoto class="photo light-area" :url="photoUrl" />
         <span class="cap">{{ photoUrl ? '경보에 실린 사진' : '사진 없음' }}</span>
         <template v-if="!noOutfit">
           <b v-if="heightText">{{ heightText }}</b>
@@ -460,7 +461,7 @@ onBeforeUnmount(() => stop())
         </template>
       </div>
 
-      <div class="model">
+      <div class="model light-area">
         <div v-if="!failed" ref="el" class="stage"></div>
         <svg v-else viewBox="0 0 60 120" aria-hidden="true">
           <circle cx="30" cy="14" r="10" :fill="spec.body" />
@@ -528,8 +529,6 @@ onBeforeUnmount(() => stop())
   min-height: 346px;
   padding: 12px;
   border-radius: var(--radius-lg);
-  /* 다크 모드에서도 검정·남색 옷이 배경에 묻히지 않게 이 영역만 밝은 색을 쓴다 */
-  color-scheme: light;
   background: var(--line);
   color: var(--ink);
   overflow: hidden;
@@ -631,7 +630,6 @@ onBeforeUnmount(() => stop())
   background: var(--line);
 }
 .compact .cap {
-  color-scheme: light dark;
   color: var(--mute);
 }
 .compact .model {
