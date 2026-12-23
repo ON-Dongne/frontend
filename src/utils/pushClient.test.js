@@ -44,6 +44,12 @@ function setup({ saved = null, permission = 'default', sub = null, server = {} }
     if (env.offline) throw Object.assign(new Error('offline'), { status: 0 })
     return fn(arg)
   }
+  // 서버가 다음 저장의 답을 늦게 준다. 돌려받은 함수를 부르면 답이 온다
+  env.holdSave = () => {
+    let answer
+    env.held = new Promise((done) => (answer = done))
+    return answer
+  }
   env.state = { config: { enabled: true, publicKey: 'key' }, permission, saved, justOn: false }
   env.client = createPushClient({
     state: env.state,
@@ -55,6 +61,9 @@ function setup({ saved = null, permission = 'default', sub = null, server = {} }
       getConfig: async () => env.state.config,
       save: net(async (body) => {
         log.push(`save ${body.endpoint} ${body.regionName} ${body.radiusKm}`)
+        const { held } = env
+        env.held = null
+        await held
         if (env.saveError) throw env.saveError
         server[body.endpoint] = { enabled: true, demoDevice: false, ...body }
         return server[body.endpoint]
@@ -83,6 +92,9 @@ function setup({ saved = null, permission = 'default', sub = null, server = {} }
   })
   return env
 }
+
+// 이미 풀려 있는 일이 모두 끝날 때까지 기다린다
+const tick = () => new Promise((done) => setTimeout(done))
 
 test('켜면 권한을 먼저 묻고 등록한 뒤 휴대폰에 적는다', async () => {
   const env = setup()
@@ -149,6 +161,53 @@ test('통신이 끊긴 채 꺼도 꺼지고, 다음에 앱을 열 때 서버에 
   assert.deepEqual(env.server, {})
   await env.client.syncOnOpen()
   assert.equal(env.log.filter((l) => l === 'off old').length, 1)
+})
+
+test('앱을 열어 다시 등록하는 사이에 끄면, 답이 늦게 와도 꺼진 채로 둔다', async () => {
+  for (const sub of ['old', null]) {
+    const env = setup({ saved: SAVED, permission: 'granted', sub })
+    const answer = env.holdSave()
+    const opening = env.client.syncOnOpen()
+    await tick()
+    await env.client.turnOff()
+    answer()
+    await opening
+    assert.equal(env.state.saved, null)
+    assert.equal(env.store.size, 0)
+    assert.equal(env.sub, null)
+    assert.deepEqual(env.server, {})
+  }
+})
+
+test('바꾸는 사이에 창을 닫고 꺼도 다시 켜지지 않는다', async () => {
+  const env = setup({ saved: SAVED, permission: 'granted', sub: 'old', server: { old: {} } })
+  const answer = env.holdSave()
+  const changing = env.client.change(YEOKSAM, 5)
+  await tick()
+  await env.client.turnOff()
+  answer()
+  await changing
+  assert.equal(env.state.saved, null)
+  assert.deepEqual(env.server, {})
+})
+
+test('다시 등록하는 사이에 바꾸거나, 껐다가 켜면 마지막에 고른 것이 남는다', async () => {
+  for (const offFirst of [false, true]) {
+    const env = setup({ saved: SAVED, permission: 'granted', sub: 'old' })
+    const answer = env.holdSave()
+    const opening = env.client.syncOnOpen()
+    await tick()
+    if (offFirst) await env.client.turnOff()
+    const last = offFirst ? env.client.turnOn(YEOKSAM, 5) : env.client.change(YEOKSAM, 5)
+    await tick()
+    answer()
+    await Promise.all([opening, last])
+    const { endpoint, radiusKm } = env.state.saved
+    assert.equal(radiusKm, 5)
+    assert.equal(env.sub.endpoint, endpoint)
+    assert.deepEqual(Object.keys(env.server), [endpoint])
+    assert.equal(env.server[endpoint].radiusKm, 5)
+  }
 })
 
 test('앱을 열 때 휴대폰이 막았으면 꺼짐으로 바꾸고 서버에도 알린다', async () => {

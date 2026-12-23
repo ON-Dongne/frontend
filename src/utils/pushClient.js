@@ -20,6 +20,8 @@ export class PushError extends Error {
  */
 export function createPushClient({ state, device, api, storage }) {
   let opening = null
+  let renewing = null // 앱을 열 때 다시 등록하는 일. 켜기와 바꾸기는 이것이 끝난 뒤에 한다
+  let offs = 0 // 끈 횟수. 기다리는 사이에 껐는지 본다
 
   const readOff = () => storage.get(PENDING_OFF) ?? []
   const writeOff = (list) => storage.set(PENDING_OFF, list.length ? list : null)
@@ -79,27 +81,35 @@ export function createPushClient({ state, device, api, storage }) {
     await sub.unsubscribe().catch(() => {})
   }
 
+  /** 기다리는 사이에 껐으면 저장하지 않고 false를 준다 */
   async function register(region, radiusKm) {
+    const before = offs
     const { sub, created } = await subscribe()
     const { endpoint, keys } = sub.toJSON()
     try {
       const { p256dh, auth } = keys
-      remember(
+      const res = await api.save({
         endpoint,
-        await api.save({
-          endpoint,
-          keys: { p256dh, auth },
-          regionCode: region.code,
-          regionName: region.name,
-          radiusKm,
-        }),
-      )
+        keys: { p256dh, auth },
+        regionCode: region.code,
+        regionName: region.name,
+        radiusKm,
+      })
+      if (offs === before) remember(endpoint, res)
     } catch (err) {
       // 답을 못 받았을 뿐 서버에는 저장됐을 수 있어 끄기도 적어 둔다
-      if (created) await drop(sub)
+      if (created || offs !== before) await drop(sub)
       throw err
     }
+    if (offs !== before) {
+      // 끄기보다 늦게 저장됐을 수 있어 한 번 더 지운다 (FR-007)
+      await sub.unsubscribe().catch(() => {})
+      queueOff(endpoint)
+      await flushOff()
+      return false
+    }
     writeOff(readOff().filter((e) => e !== endpoint))
+    return true
   }
 
   /** 켜기. 아이폰은 누른 동작에서 권한 창이 바로 이어져야 해서 가장 먼저 묻는다 */
@@ -108,15 +118,19 @@ export function createPushClient({ state, device, api, storage }) {
     state.permission = await asked
     if (state.permission === 'denied') throw new PushError('BLOCKED')
     if (state.permission !== 'granted') throw new PushError('DISMISSED')
-    await register(region, radiusKm)
-    state.justOn = true
+    await renewing
+    state.justOn = await register(region, radiusKm)
     flushOff()
   }
 
-  const change = (region, radiusKm) => register(region, radiusKm)
+  async function change(region, radiusKm) {
+    await renewing
+    await register(region, radiusKm)
+  }
 
   /** 끄기. 서버에 닿지 못해도 이 휴대폰에서는 바로 꺼진다 */
   async function turnOff() {
+    offs++
     const sub = await device.subscription()
     queueOff(state.saved?.endpoint)
     if (sub) await drop(sub)
@@ -145,14 +159,19 @@ export function createPushClient({ state, device, api, storage }) {
       if (state.saved !== saved) return // 기다리는 사이 바꾸거나 껐다
       if (known.enabled) return remember(sub.endpoint, known)
     }
+    renewing = renew(saved).finally(() => (renewing = null))
+    await renewing
+    await flushOff()
+  }
+
+  async function renew(saved) {
     try {
-      await register({ code: saved.regionCode, name: saved.regionName }, saved.radiusKm)
-      if (saved.endpoint !== state.saved.endpoint) queueOff(saved.endpoint)
+      const on = await register({ code: saved.regionCode, name: saved.regionName }, saved.radiusKm)
+      if (on && saved.endpoint !== state.saved.endpoint) queueOff(saved.endpoint)
     } catch {
       queueOff(saved.endpoint)
       setSaved(null)
     }
-    await flushOff()
   }
 
   /** 앱을 열거나 다시 앞으로 가져왔을 때. 실패해도 화면에 알리지 않는다 (FR-019) */
