@@ -1,5 +1,6 @@
 import { request } from './client'
 import { alerts } from '@/mocks/alerts'
+import { mockRoadFootprints } from '@/mocks/roads'
 
 const mockSyntheticStore = new Map()
 
@@ -26,6 +27,7 @@ function buildMockDensity(alertId) {
     alertId: numericId,
     updatedAt: new Date().toISOString(),
     cells,
+    roads: mockRoadFootprints(numericId, syntheticCount),
   }
 }
 
@@ -42,7 +44,7 @@ export const injectSyntheticTracks = (alertId, body, options = {}) =>
     mock: () => {
       const numericId = Number(alertId)
       const count = Number(body?.participantCount ?? 0)
-      const pointsPer = Number(body?.pointsPerParticipant ?? 20)
+      const pointsPer = Number(body?.pointsPerParticipant ?? 60)
       mockSyntheticStore.set(numericId, (mockSyntheticStore.get(numericId) ?? 0) + count)
       return {
         alertId: numericId,
@@ -65,7 +67,7 @@ export const deleteSyntheticTracks = (alertId, options = {}) =>
       return {
         alertId: numericId,
         deletedSyntheticSessions: removed,
-        deletedSyntheticPoints: removed * 20,
+        deletedSyntheticPoints: removed * 60,
         recalculatedCells: 3,
       }
     },

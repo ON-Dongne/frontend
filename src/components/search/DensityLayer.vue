@@ -2,13 +2,11 @@
 import { watch, onBeforeUnmount } from 'vue'
 import { CANVAS_TOKENS } from '@/styles/canvasTokens'
 import { decodeGeohashBounds } from '@/utils/geohash'
-import DensityLegend from '@/components/search/DensityLegend.vue'
 
 const props = defineProps({
   map: { type: Object, default: null },
   kakao: { type: Object, default: null },
   cells: { type: Array, default: () => [] },
-  showLegend: { type: Boolean, default: true },
   autoFit: { type: Boolean, default: false },
   fitKey: { type: [Number, String], default: null },
 })
@@ -16,33 +14,11 @@ const props = defineProps({
 let rectangles = []
 let fittedKey = null
 
-function colorForLevel(level) {
-  if (level === 1) {
-    return {
-      fillColor: CANVAS_TOKENS.DENSITY_1,
-      fillOpacity: 0.58,
-      strokeColor: CANVAS_TOKENS.DENSITY_2,
-      strokeOpacity: 0.78,
-    }
-  }
-  if (level === 2) {
-    return {
-      fillColor: CANVAS_TOKENS.DENSITY_2,
-      fillOpacity: 0.62,
-      strokeColor: CANVAS_TOKENS.GO,
-      strokeOpacity: 0.85,
-    }
-  }
-  if (level === 3) {
-    return {
-      fillColor: CANVAS_TOKENS.DENSITY_3,
-      fillOpacity: 0.68,
-      strokeColor: CANVAS_TOKENS.DANGER,
-      strokeOpacity: 0.9,
-    }
-  }
-  return null
-}
+// 색만으로 단계를 가리지 않게 테두리를 짙게 두른다. 색은 간 길과 같다
+const PALETTE = [1, 2, 3].map((level) => ({
+  fillColor: CANVAS_TOKENS[`DENSITY_${level}`],
+  strokeColor: CANVAS_TOKENS[`DENSITY_${level}_EDGE`],
+}))
 
 function clearRectangles() {
   rectangles.forEach((rect) => rect.setMap(null))
@@ -58,7 +34,7 @@ function redraw() {
 
   for (const cell of props.cells) {
     if (!cell || !cell.participantCount || cell.participantCount < 1) continue
-    const palette = colorForLevel(Number(cell.level))
+    const palette = PALETTE[Number(cell.level) - 1]
     if (!palette) continue
     const bounds = decodeGeohashBounds(cell.cellHash)
     if (!bounds) continue
@@ -69,16 +45,14 @@ function redraw() {
     combinedBounds.extend(ne)
     drawnCount += 1
 
-    const { fillColor, fillOpacity, strokeColor, strokeOpacity } = palette
     const rect = new props.kakao.maps.Rectangle({
       map: props.map,
       bounds: new props.kakao.maps.LatLngBounds(sw, ne),
-      strokeWeight: 1,
-      strokeColor,
-      strokeOpacity,
+      ...palette,
+      strokeWeight: 2,
+      strokeOpacity: 0.9,
       strokeStyle: 'solid',
-      fillColor,
-      fillOpacity,
+      fillOpacity: 0.6,
       zIndex: 1,
     })
     rectangles.push(rect)
@@ -107,20 +81,5 @@ onBeforeUnmount(clearRectangles)
 </script>
 
 <template>
-  <DensityLegend v-if="showLegend" class="on-map" />
+  <span hidden></span>
 </template>
-
-<style scoped>
-.on-map {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  z-index: 2;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--map-label-bg);
-  pointer-events: none;
-}
-</style>
