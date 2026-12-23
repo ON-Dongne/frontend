@@ -110,7 +110,7 @@ function returnToSearching() {
   bottom: calc(var(--bottom-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
 }
 .below-header {
-  top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px);
+  top: max(10px, env(safe-area-inset-top, 0px));
 }
 .badge {
   display: inline-flex;
