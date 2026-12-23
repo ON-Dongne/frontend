@@ -304,6 +304,14 @@ async function onReleased(res) {
   await onAdminChanged()
 }
 
+// 해제 이력이 자동으로 다시 조회되면 같은 해제의 결과 표시도 맞춘다
+function onHistoryRefreshed(items) {
+  const releases = lastRelease.value?.releases
+  if (!releases) return
+  const byId = new Map(items.map((item) => [item.releaseId, item]))
+  lastRelease.value = { ...lastRelease.value, releases: releases.map((r) => byId.get(r.releaseId) ?? r) }
+}
+
 // 결과 표시에서 다시 시도하면 이력을, 이력에서 다시 시도하면 결과 표시의 같은 해제를 맞춘다
 function onReleaseRetried(item, fromHistory = false) {
   if (fromHistory) {
@@ -555,6 +563,7 @@ watch(TABS, () => nextTick(updateTabsMore))
           v-else-if="activeTab === 'releases'"
           :refresh-key="releaseHistoryKey"
           @retried="(item) => onReleaseRetried(item, true)"
+          @refreshed="onHistoryRefreshed"
         />
         <AdminReportFeed
           v-else
