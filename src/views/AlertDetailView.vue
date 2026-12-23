@@ -8,6 +8,7 @@ import { useAlertFreshness } from '@/composables/useAlertFreshness'
 import { useRealtime } from '@/composables/useRealtime'
 import { useSearchStore } from '@/stores/search'
 import { nameText, genderText, ageText, missingAtText, timeAgo } from '@/utils/format'
+import { goBack, goRoot } from '@/utils/navigation'
 import { PRECISION_TEXT, precisionBadge } from '@/utils/coordPrecision'
 import DetailSkeleton from '@/components/skeleton/DetailSkeleton.vue'
 import AppButton from '@/components/common/AppButton.vue'
@@ -218,7 +219,9 @@ const miniMapMarkers = computed(() =>
 
 <template>
   <div class="bar">
-    <RouterLink :to="{ name: 'home' }" class="back" aria-label="뒤로">←</RouterLink>
+    <button type="button" class="back" aria-label="뒤로" @click="goBack(router, { name: 'home' })">
+      ←
+    </button>
     <h1 class="title">
       <template v-if="alert">
         {{ nameText(person) }} ({{ genderText(person) }}, {{ ageText(person) }})
@@ -240,7 +243,7 @@ const miniMapMarkers = computed(() =>
       이 경보의 사진과 옷차림은 더 볼 수 없어요.<br />
       이동 기록도 지워요.
     </p>
-    <AppButton variant="on" @click="router.replace({ name: 'home' })">다른 경보 보기</AppButton>
+    <AppButton variant="on" @click="goRoot(router, { name: 'home' })">다른 경보 보기</AppButton>
   </section>
 
   <div v-else class="detail">

@@ -6,6 +6,7 @@ import { publicRoutes, notFoundRoute } from './routes/public'
 import { searchRoutes } from './routes/search'
 import { useUserStore } from '@/stores/user'
 import { savePendingAction } from '@/utils/pendingAction'
+import { rememberRoot, takeRootTarget } from '@/utils/navigation'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -23,6 +24,9 @@ const router = createRouter({
 
 // Vue Router 5 반환값 기반 가드 (next 콜백 미사용, Pinia 4 스토어는 가드 내부에서 호출)
 router.beforeEach(async (to, from) => {
+  const rootTarget = takeRootTarget()
+  if (rootTarget) return rootTarget
+
   const user = useUserStore()
   await user.restoreAuth()
 
@@ -38,5 +42,7 @@ router.beforeEach(async (to, from) => {
 
   return true
 })
+
+router.afterEach(rememberRoot)
 
 export default router

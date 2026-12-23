@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
 import { personLabel } from '@/utils/format'
+import { openScreen } from '@/utils/navigation'
 
 const route = useRoute()
 const router = useRouter()
@@ -65,7 +66,7 @@ const targetLabel = computed(() => {
 
 function returnToSearching() {
   const id = search.session?.alertId ?? search.alertId
-  router.push({ name: 'searching', params: { id } })
+  openScreen(router, { name: 'searching', params: { id } })
 }
 </script>
 

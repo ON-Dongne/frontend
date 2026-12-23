@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useSearchStore } from '@/stores/search'
+import RootLink from '@/components/common/RootLink.vue'
 
 const route = useRoute()
 const user = useUserStore()
@@ -23,10 +24,10 @@ const tabs = [
 <template>
   <div class="mobile">
     <header v-if="route.meta.tab" class="app-bar">
-      <RouterLink :to="{ name: 'home' }" class="brand">
+      <RootLink :to="{ name: 'home' }" class="brand">
         <img src="/favicon.png" width="24" height="24" alt="" class="brand-icon" />
         <span class="brand-title"><span class="on">ON</span>동네</span>
-      </RouterLink>
+      </RootLink>
       <div class="app-actions">
         <template v-if="user.isAuthenticated">
           <span class="nick">{{ user.me?.nickname || '이웃' }}</span>
@@ -43,7 +44,7 @@ const tabs = [
       <RouterView />
     </main>
     <nav v-if="route.meta.tab" class="tab" aria-label="하단 메뉴">
-      <RouterLink v-for="t in tabs" :key="t.label" :to="t.to">{{ t.label }}</RouterLink>
+      <RootLink v-for="t in tabs" :key="t.label" :to="t.to">{{ t.label }}</RootLink>
     </nav>
   </div>
 </template>

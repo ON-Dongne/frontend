@@ -1,10 +1,14 @@
+<script setup>
+import RootLink from '@/components/common/RootLink.vue'
+</script>
+
 <template>
   <div class="solo-shell">
     <header class="solo-bar">
-      <RouterLink :to="{ name: 'home' }" class="brand">
+      <RootLink :to="{ name: 'home' }" class="brand">
         <img src="/favicon.png" width="24" height="24" alt="" class="brand-icon" />
         <span class="brand-title"><span class="on">ON</span>동네</span>
-      </RouterLink>
+      </RootLink>
     </header>
     <main class="solo-content">
       <RouterView />
