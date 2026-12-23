@@ -15,7 +15,17 @@ const props = defineProps({
   // missingPerson.age. 0세와 null(미상)을 구분한다 (006 FR-015)
   age: { type: Number, default: null },
   photoUrl: { type: String, default: null },
+  // 사진을 눌러 크게 볼 수 있는 화면(상세)에서만 켠다
+  zoomable: { type: Boolean, default: false },
 })
+const emit = defineEmits(['open-photo'])
+
+const photoBroken = ref(false)
+watch(
+  () => props.photoUrl,
+  () => (photoBroken.value = false),
+)
+const canZoom = computed(() => props.zoomable && Boolean(props.photoUrl) && !photoBroken.value)
 
 const el = ref(null)
 const spec = computed(() => figureSpec(props.appearance, props.age))
@@ -453,8 +463,16 @@ onBeforeUnmount(() => stop())
     <!-- 다크 모드에서도 검정·남색 옷이 배경에 묻히지 않게 밝은 색을 쓴다. 옷 정보가 없으면 사진과 모형 칸만 밝다 -->
     <div class="figure" :class="noOutfit ? 'compact' : 'light-area'">
       <div class="left">
-        <PersonPhoto class="photo light-area" :url="photoUrl" />
-        <span class="cap">{{ photoUrl ? '경보에 실린 사진' : '사진 없음' }}</span>
+        <component
+          :is="canZoom ? 'button' : 'div'"
+          :type="canZoom ? 'button' : undefined"
+          class="photo-box"
+          @click="canZoom && emit('open-photo')"
+        >
+          <PersonPhoto class="photo light-area" :url="photoUrl" @broken="photoBroken = true" />
+          <span class="cap">{{ photoUrl ? '경보에 실린 사진' : '사진 없음' }}</span>
+          <span v-if="canZoom" class="zoom">크게 보기</span>
+        </component>
         <template v-if="!noOutfit">
           <b v-if="heightText">{{ heightText }}</b>
           <b v-if="bodyText">{{ bodyText }}</b>
@@ -547,12 +565,34 @@ onBeforeUnmount(() => stop())
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+.photo-box {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+button.photo-box {
+  pointer-events: auto;
+  cursor: pointer;
+}
+button.photo-box:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
+}
+.zoom {
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 700;
+}
 .photo {
   width: 100%;
   aspect-ratio: 3 / 4;
 }
 .cap {
-  margin-bottom: 4px;
   color: var(--ink);
   font-size: 12px;
 }

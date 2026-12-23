@@ -5,17 +5,23 @@ import { ref, computed, watch } from 'vue'
 const PLACEHOLDER = '/images/person-placeholder.svg'
 
 const props = defineProps({ url: { type: String, default: null } })
+const emit = defineEmits(['broken'])
 
 const failed = ref(false)
 watch(
   () => props.url,
   () => (failed.value = false),
 )
+function onError() {
+  if (failed.value || !props.url) return
+  failed.value = true
+  emit('broken')
+}
 const src = computed(() => (props.url && !failed.value ? props.url : PLACEHOLDER))
 </script>
 
 <template>
-  <img class="person-photo" :src="src" alt="실종자 사진" @error="failed = true" />
+  <img class="person-photo" :src="src" alt="실종자 사진" @error="onError" />
 </template>
 
 <style scoped>
