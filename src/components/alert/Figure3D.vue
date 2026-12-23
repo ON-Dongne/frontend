@@ -4,6 +4,7 @@
 // three는 이 화면에서만 불러온다. WebGL이 없으면 그림으로 대신한다.
 // 나이에 맞는 연령 몸에 착의 종류대로 의상 파츠를 조립한 마네킹(GLB)으로 그리고, 버튼 없이 계속 제자리걸음한다.
 // 모형을 받지 못하면 도형 인형으로 그린다 (006).
+// 상의·하의·신발이 하나도 없으면 모형을 접고 사진을 크게 보여 준다 (001 FR-016a)
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { figureSpec, AGE_GROUPS } from '@/utils/appearance3d'
 import { loadOutfit, createOutfit, disposeOutfit } from './mannequin'
@@ -54,9 +55,12 @@ const noOutfitNote = computed(
       FAILED: ['옷차림을 읽지 못했어요.', '아래 경보 원문을 봐 주세요.'],
     })[props.appearance?.extractStatus] ?? [
       '경보에 옷차림이 없어요.',
-      '모형의 회색은 경보에 없는 부분이에요.',
+      props.photoUrl ? '사진과 아래 내용을 봐 주세요.' : '아래 내용을 봐 주세요.',
     ],
 )
+// 접혀 있는 동안에는 모형 파일을 받지 않는다
+const modelOpen = ref(false)
+const showModel = computed(() => !noOutfit.value || modelOpen.value)
 const heightText = computed(() => props.appearance?.heightCm && `${props.appearance.heightCm}cm`)
 // 세 단계에 맞지 않아도 원문 표현을 그대로 쓴다 (001 clarify Q5)
 const bodyText = computed(() => {
@@ -253,7 +257,9 @@ async function redraw() {
   else place(buildFigure(s), false, null, s)
 }
 
-onMounted(async () => {
+let starting = 0 // 불러오는 사이에 접었다 다시 펼치면 앞의 것을 버린다
+async function start() {
+  const mine = ++starting
   let OrbitControls
   try {
     ;[THREE, { OrbitControls }] = await Promise.all([
@@ -261,11 +267,11 @@ onMounted(async () => {
       import('three/addons/controls/OrbitControls.js'),
     ])
   } catch {
-    status.value = 'svg'
+    if (mine === starting) status.value = 'svg'
     return
   }
   const box = el.value
-  if (!box) return
+  if (mine !== starting || !box) return
 
   let renderer
   try {
@@ -452,15 +458,24 @@ onMounted(async () => {
     scene = null
     if (devHook && window.__figure3d === devHook) delete window.__figure3d
   }
-})
+}
+
+function halt() {
+  starting++
+  stop()
+  stop = () => {}
+  status.value = 'loading'
+}
 
 watch(spec, redraw)
-onBeforeUnmount(() => stop())
+watch(showModel, (show) => (show ? start() : halt()), { flush: 'post' })
+onMounted(() => showModel.value && start())
+onBeforeUnmount(halt)
 </script>
 
 <template>
   <div>
-    <!-- 다크 모드에서도 검정·남색 옷이 배경에 묻히지 않게 밝은 색을 쓴다. 옷 정보가 없으면 사진과 모형 칸만 밝다 -->
+    <!-- 다크 모드에서도 검정·남색 옷이 배경에 묻히지 않게 밝은 색을 쓴다. 옷 정보가 없으면 사진과 펼친 모형 칸만 밝다 -->
     <div class="figure" :class="noOutfit ? 'compact' : 'light-area'">
       <div class="left">
         <component
@@ -469,8 +484,15 @@ onBeforeUnmount(() => stop())
           class="photo-box"
           @click="canZoom && emit('open-photo')"
         >
-          <PersonPhoto class="photo light-area" :url="photoUrl" @broken="photoBroken = true" />
-          <span class="cap">{{ photoUrl ? '경보에 실린 사진' : '사진 없음' }}</span>
+          <PersonPhoto
+            class="photo light-area"
+            :class="{ blank: !photoUrl || photoBroken }"
+            :url="photoUrl"
+            @broken="photoBroken = true"
+          />
+          <span v-if="!noOutfit || !photoUrl" class="cap">{{
+            photoUrl ? '경보에 실린 사진' : '사진 없음'
+          }}</span>
           <span v-if="canZoom" class="zoom">크게 보기</span>
         </component>
         <template v-if="!noOutfit">
@@ -480,7 +502,17 @@ onBeforeUnmount(() => stop())
         </template>
       </div>
 
-      <div class="model light-area">
+      <div v-if="noOutfit" class="no-outfit">
+        <p>
+          <b>{{ noOutfitNote[0] }}</b>
+          <span>{{ noOutfitNote[1] }}</span>
+        </p>
+        <button type="button" :aria-expanded="modelOpen" @click="modelOpen = !modelOpen">
+          {{ modelOpen ? '모형 접기' : '모형 보기' }}
+        </button>
+      </div>
+
+      <div v-if="showModel" class="model light-area">
         <div v-if="!failed" ref="el" class="stage"></div>
         <svg v-else viewBox="0 0 60 120" aria-hidden="true">
           <circle cx="30" cy="14" r="10" :fill="spec.body" />
@@ -501,7 +533,7 @@ onBeforeUnmount(() => stop())
       </dl>
     </div>
 
-    <div class="under">
+    <div v-if="showModel" class="under">
       <p class="ref">
         참고용 착의 모델 <span class="keep">(얼굴 비재현)</span>
         <span v-if="bodyUnknown || ageUnknown" class="unknowns">
@@ -522,16 +554,14 @@ onBeforeUnmount(() => stop())
     </div>
 
     <!-- 안내 글자 자리를 비워 두어 모형이 떠도 아래가 밀리지 않게 한다 -->
-    <p v-if="status === 'loading'" class="hint" aria-hidden="true">&nbsp;</p>
-    <template v-else-if="noOutfit">
-      <p class="note">{{ noOutfitNote[0] }}</p>
-      <p class="hint">{{ noOutfitNote[1] }}</p>
+    <template v-if="showModel">
+      <p v-if="status === 'loading'" class="hint" aria-hidden="true">&nbsp;</p>
+      <p v-else class="hint">
+        <template v-if="!failed">드래그하면 돌아가요 · </template>문자에 없는 부분은 회색이에요
+      </p>
     </template>
-    <p v-else class="hint">
-      <template v-if="!failed">드래그하면 돌아가요 · </template>문자에 없는 부분은 회색이에요
-    </p>
 
-    <dl v-if="rows.length" class="rows">
+    <dl v-if="rows.length" class="rows" :class="{ wide: noOutfit }">
       <template v-for="[name, text] in rows" :key="name">
         <dt>{{ name }}</dt>
         <dd>{{ text }}</dd>
@@ -657,31 +687,82 @@ button.photo-box:focus-visible {
   font-weight: 400;
 }
 
-/* 옷 정보가 없으면 사진을 크게, 회색 모형을 작게 둔다 (v3 나안) */
+/* 옷 정보가 없으면 사진을 화면 폭만큼 크게 두고 모형은 접는다 (v3 옷 정보 없음 가안) */
 .compact {
+  flex-direction: column;
   min-height: 0;
   padding: 0;
   background: none;
   border-radius: 0;
 }
 .compact .left {
-  width: 64%;
+  width: 100%;
 }
+.compact .photo-box {
+  position: relative;
+  margin: 0;
+}
+/* 얼굴이 잘리지 않게 사진을 통째로 보여 준다. 높이는 모형 자리와 같다 */
 .compact .photo {
   aspect-ratio: auto;
-  height: 220px;
+  height: 346px;
+  object-fit: contain;
   background: var(--line);
+}
+.compact .photo.blank {
+  height: 160px;
 }
 .compact .cap {
   color: var(--mute);
 }
+.compact .zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--on);
+  color: var(--on-fg);
+}
 .compact .model {
   position: relative;
   inset: auto;
-  flex: 1;
-  height: 220px;
+  height: 260px;
   border-radius: 12px;
   background: var(--line);
+}
+.no-outfit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.no-outfit p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.no-outfit b {
+  font-size: 17px;
+}
+.no-outfit span {
+  color: var(--mute);
+  font-size: 15px;
+}
+.no-outfit button {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.no-outfit button:focus-visible {
+  outline: 2px solid var(--on);
+  outline-offset: 2px;
 }
 
 .under {
@@ -727,10 +808,6 @@ button.photo-box:focus-visible {
   outline: 2px solid var(--on);
   outline-offset: 2px;
 }
-.note {
-  margin: 10px 0 0;
-  font-weight: 700;
-}
 .hint {
   margin: 4px 0 0;
   color: var(--mute);
@@ -747,5 +824,15 @@ button.photo-box:focus-visible {
   font-size: 15px;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+/* 모형 대신 읽는 글이라 크게 둔다 */
+.rows.wide {
+  grid-template-columns: 82px minmax(0, 1fr);
+}
+.wide dt {
+  font-size: 15px;
+}
+.wide dd {
+  font-size: 17px;
 }
 </style>
