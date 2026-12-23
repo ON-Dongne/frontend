@@ -2,6 +2,7 @@
 // 화면에 적는 글은 서버가 만들어 보낸다. 고치면 src/utils/pushSw.test.js를 함께 본다
 ;(() => {
   const CHECK_MS = 3000
+  const BLINK_MS = 1000
 
   // 한국 시각 밤 9시부터 아침 7시까지. 늦게 도착해 밤에 뜨는 알림도 소리를 끈다
   function isNight() {
@@ -56,7 +57,15 @@
   // 경보 상태가 바뀌었다는 글은 떠 있는 처음 알림의 자리만 바꾼다
   async function onHidden(msg) {
     const shown = await shownFor([msg.alertId])
-    if (shown.some((n) => n.data.kind !== 'RELEASED')) await show(msg, msg)
+    if (shown.some((n) => n.data.kind !== 'RELEASED')) return show(msg, msg)
+    if ((await self.registration.getNotifications()).length) return
+    // 아무것도 띄우지 않으면 크롬이 영어로 된 기본 알림을 대신 띄운다. 소리 없이 띄웠다가 닫는다.
+    // 크롬은 이 처리가 끝난 뒤에 떠 있는 알림을 세므로 기다리지 않고 잠시 뒤에 닫는다
+    await show(msg, { ...msg, silent: true })
+    setTimeout(async () => {
+      const left = await shownFor([msg.alertId])
+      for (const n of left) if (n.data.kind === 'HIDDEN') n.close()
+    }, BLINK_MS)
   }
 
   self.addEventListener('push', (event) => {

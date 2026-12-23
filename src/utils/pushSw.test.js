@@ -31,7 +31,7 @@ const status = (code) => async () => ({ status: code, ok: false, json: async () 
 
 // tag가 같으면 자리가 바뀌는 휴대폰이다. tag: false면 바뀌지 않는다
 function phone({ fetch = ok(true), now = NOON, windows = [], tag = true } = {}) {
-  const env = { shown: [], calls: [], opened: [], posted: [], sounds: 0 }
+  const env = { shown: [], calls: [], opened: [], posted: [], sounds: 0, later: [] }
   const listeners = {}
   class FakeDate extends Date {
     static now = () => now
@@ -62,6 +62,7 @@ function phone({ fetch = ok(true), now = NOON, windows = [], tag = true } = {}) 
     self,
     AbortSignal,
     Date: FakeDate,
+    setTimeout: (fn) => env.later.push(fn),
     fetch: (url, options) => {
       env.calls.push(url)
       return fetch(url, options)
@@ -73,6 +74,7 @@ function phone({ fetch = ok(true), now = NOON, windows = [], tag = true } = {}) 
     await Promise.all(waits)
   }
   env.push = (msg) => fire('push', { data: { json: () => msg } })
+  env.wait = () => Promise.all(env.later.splice(0).map((fn) => fn()))
   env.click = (notification) => fire('notificationclick', { notification })
   return env
 }
@@ -169,8 +171,6 @@ test('해제되면 같은 사람의 경보 알림을 모두 닫고 한 번 알�
 test('숨긴 뒤의 글은 떠 있는 처음 알림의 자리만 소리 없이 바꾼다', async () => {
   for (const tag of [true, false]) {
     const env = phone({ tag })
-    await env.push(HIDDEN)
-    assert.deepEqual(env.shown, [])
     await env.push(ALERT)
     await env.push(HIDDEN)
     assert.deepEqual(titles(env), [HIDDEN.title])
@@ -179,6 +179,32 @@ test('숨긴 뒤의 글은 떠 있는 처음 알림의 자리만 소리 없이 �
     await env.push(HIDDEN)
     assert.deepEqual(titles(env), [RELEASED.title])
   }
+})
+
+// 처리가 끝났을 때 떠 있는 알림이 없으면 크롬이 영어로 된 기본 알림을 대신 띄운다
+test('이미 지운 알림을 숨기면 소리 없이 띄웠다가 닫는다', async () => {
+  const env = phone()
+  await env.push({ ...HIDDEN, silent: false })
+  assert.deepEqual(titles(env), [HIDDEN.title])
+  assert.equal(env.sounds, 0)
+  await env.wait()
+  assert.deepEqual(env.shown, [])
+})
+
+test('숨긴 뒤의 글을 닫기 전에 해제되면 해제 알림은 남긴다', async () => {
+  const env = phone()
+  await env.push(HIDDEN)
+  await env.push(RELEASED)
+  await env.wait()
+  assert.deepEqual(titles(env), [RELEASED.title])
+})
+
+test('다른 경보의 알림이 떠 있으면 숨긴 뒤의 글을 띄우지 않는다', async () => {
+  const env = phone()
+  await env.push({ ...ALERT, alertId: 8, clear: [8] })
+  await env.push(HIDDEN)
+  assert.deepEqual(titles(env), [ALERT.title])
+  assert.equal(env.later.length, 0)
 })
 
 test('같은 경보가 두 번 와도 알림은 하나다', async () => {
