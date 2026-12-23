@@ -9,7 +9,7 @@ import { useUserStore } from '@/stores/user'
 import { useSearchStore } from '@/stores/search'
 import { useToastStore } from '@/stores/toast'
 import { savePendingAction } from '@/utils/pendingAction'
-import { openScreen } from '@/utils/navigation'
+import { goRoot, openScreen } from '@/utils/navigation'
 import AppButton from '@/components/common/AppButton.vue'
 import LocationPermissionSheet from '@/components/search/LocationPermissionSheet.vue'
 
@@ -133,7 +133,7 @@ async function retryLocation() {
 async function viewMapOnly() {
   permSheetOpen.value = false
   if (route.name === 'status') return
-  await router.push({ name: 'status', query: { alertId: String(numericAlertId.value) } })
+  await goRoot(router, { name: 'status', query: { alertId: String(numericAlertId.value) } })
 }
 
 function consumePendingStartIfReady() {
