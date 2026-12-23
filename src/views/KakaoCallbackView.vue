@@ -49,7 +49,7 @@ onMounted(async () => {
     v-else
     variant="loading"
     heading-tag="h1"
-    title="로그인 확인 중…"
+    title="로그인을 확인하고 있어요"
     description="잠시만 기다려 주세요."
   />
 </template>

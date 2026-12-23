@@ -7,6 +7,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { figureSpec, AGE_GROUPS } from '@/utils/appearance3d'
 import { loadOutfit, createOutfit, disposeOutfit } from './mannequin'
+import AppSpinner from '@/components/common/AppSpinner.vue'
 import PersonPhoto from '@/components/alert/PersonPhoto.vue'
 
 const props = defineProps({
@@ -471,6 +472,7 @@ onBeforeUnmount(() => stop())
           <rect x="16" y="106" width="12" height="6" rx="2" :fill="spec.shoes" />
           <rect x="32" y="106" width="12" height="6" rx="2" :fill="spec.shoes" />
         </svg>
+        <AppSpinner v-if="status === 'loading'" :size="32" label="모형을 불러오는 중이에요" />
       </div>
 
       <dl v-if="!noOutfit" class="labels">
@@ -501,7 +503,8 @@ onBeforeUnmount(() => stop())
       </div>
     </div>
 
-    <p v-if="status === 'loading'" class="hint">모형을 불러오는 중이에요</p>
+    <!-- 안내 글자 자리를 비워 두어 모형이 떠도 아래가 밀리지 않게 한다 -->
+    <p v-if="status === 'loading'" class="hint" aria-hidden="true">&nbsp;</p>
     <template v-else-if="noOutfit">
       <p class="note">{{ noOutfitNote[0] }}</p>
       <p class="hint">{{ noOutfitNote[1] }}</p>

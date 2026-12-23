@@ -183,9 +183,11 @@ watch(() => [user.isAuthenticated, user.pendingStartAlertId, props.alertId], con
         variant="on"
         class="join-btn"
         :disabled="busy || (!isSearchingThis && isJoinBlocked)"
+        :loading="busy && !isSearchingThis"
+        loading-text="위치 확인 중"
         @click="handleJoin"
       >
-        {{ isSearchingThis ? '수색 이어하기' : busy ? '위치 확인 중…' : label }}
+        {{ isSearchingThis ? '수색 이어하기' : label }}
       </AppButton>
     </div>
 

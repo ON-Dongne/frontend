@@ -9,6 +9,7 @@ import { monthDay, clockTime, personLabel, durationText, metersText } from '@/ut
 import { savePendingAction } from '@/utils/pendingAction'
 import AppTag from '@/components/common/AppTag.vue'
 import AppButton from '@/components/common/AppButton.vue'
+import MySkeleton from '@/components/skeleton/MySkeleton.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 
 const router = useRouter()
@@ -145,7 +146,7 @@ watch(
     <AppButton variant="ghost" @click="router.push({ name: 'home' })">주변 경보 보기</AppButton>
   </section>
 
-  <StatePanel v-else-if="loading" variant="loading" heading-tag="h1" title="불러오는 중…" />
+  <MySkeleton v-else-if="loading" />
 
   <StatePanel
     v-else-if="loadError"

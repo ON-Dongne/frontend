@@ -5,6 +5,8 @@ import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { listReleases, retryRelease } from '@/api/admin'
 import { useToastStore } from '@/stores/toast'
 import { monthDay, clockTime } from '@/utils/format'
+import LoadingLabel from '@/components/common/LoadingLabel.vue'
+import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import { DOMAIN_LABEL, PURGE_LABEL, REASON_LABEL, purgeText } from './releaseLabels'
 
 const PAGE_SIZE = 20
@@ -156,7 +158,8 @@ onUnmounted(() => {
       해제 이력을 불러오지 못했어요.
       <button type="button" class="more" @click="load(true)">다시 불러오기</button>
     </p>
-    <p v-else-if="!loading && !items.length" class="empty">해제 이력이 없습니다.</p>
+    <SkeletonList v-else-if="loading && !items.length" label="해제 이력을 불러오는 중" />
+    <p v-else-if="!items.length" class="empty">해제 이력이 없습니다.</p>
 
     <ul v-if="items.length">
       <li v-for="item in items" :key="item.releaseId" :class="{ failed: item.purgeStatus === 'RETRY_NEEDED' }">
@@ -186,9 +189,10 @@ onUnmounted(() => {
             type="button"
             class="retry"
             :disabled="retrying != null"
+            :aria-busy="retrying === item.releaseId"
             @click="onRetry(item)"
           >
-            {{ retrying === item.releaseId ? '다시 시도 중' : '다시 시도' }}
+            <LoadingLabel :loading="retrying === item.releaseId" text="다시 시도하는 중">다시 시도</LoadingLabel>
           </button>
         </div>
       </li>
@@ -199,9 +203,10 @@ onUnmounted(() => {
       type="button"
       class="more"
       :disabled="loading"
+      :aria-busy="loading"
       @click="load(false)"
     >
-      {{ loading ? '불러오는 중' : '더 보기' }}
+      <LoadingLabel :loading="loading" text="불러오는 중">더 보기</LoadingLabel>
     </button>
   </section>
 </template>

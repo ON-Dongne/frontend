@@ -6,6 +6,7 @@ import { createMockAlert, recreateSeed } from '@/api/admin'
 import { getAlert } from '@/api/alerts'
 import { addressOf } from '@/utils/kakaoMap'
 import { GENDER, missingAtText } from '@/utils/format'
+import LoadingLabel from '@/components/common/LoadingLabel.vue'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import TestBadge from '@/components/alert/TestBadge.vue'
 
@@ -393,8 +394,8 @@ onBeforeUnmount(stopPolling)
       </section>
 
       <p v-if="notice" class="err-msg notice" role="alert">{{ notice }}</p>
-      <button type="submit" class="primary" :disabled="sending">
-        {{ sending ? '보내는 중…' : '모의 경보 보내기' }}
+      <button type="submit" class="primary" :disabled="sending" :aria-busy="sending">
+        <LoadingLabel :loading="sending" text="보내는 중">모의 경보 보내기</LoadingLabel>
       </button>
       <p class="sub foot">
         시민 화면에는 TEST 표시가 붙어요. 알림은 보내지 않아요.
@@ -438,8 +439,8 @@ onBeforeUnmount(stopPolling)
       <div class="panel">
         <h2>시드 경보</h2>
         <p class="sub">시연용 기본 경보예요. 해제한 뒤 같은 내용을 새 번호로 다시 만들 수 있어요.</p>
-        <button type="button" class="plain wide" :disabled="seeding" @click="makeSeed">
-          {{ seeding ? '만드는 중…' : '시드 경보 다시 만들기' }}
+        <button type="button" class="plain wide" :disabled="seeding" :aria-busy="seeding" @click="makeSeed">
+          <LoadingLabel :loading="seeding" text="만드는 중">시드 경보 다시 만들기</LoadingLabel>
         </button>
         <div v-if="seedNotice" role="status">
           <p class="seed-notice">{{ seedNotice.text }}</p>

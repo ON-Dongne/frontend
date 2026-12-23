@@ -411,7 +411,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <StatePanel v-if="loading" variant="loading" title="수색 세션을 불러오는 중…" />
+  <StatePanel v-if="loading" variant="loading" title="수색 화면을 불러오고 있어요" />
 
   <section v-else-if="releasedNotice" class="released" role="status">
     <h1 class="ttl">경보가 해제됐어요</h1>
@@ -444,7 +444,7 @@ onBeforeUnmount(() => {
     v-else-if="finishing"
     variant="loading"
     heading-tag="h1"
-    title="수색 기록을 저장하는 중…"
+    title="수색 기록을 저장하고 있어요"
     description="위치 기록을 멈추고 서버에 마지막 기록을 반영하고 있습니다."
   />
 

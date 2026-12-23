@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import AppSpinner from './AppSpinner.vue'
 
 const props = defineProps({
   variant: {
@@ -23,6 +24,7 @@ const computedRole = computed(() => {
 
 <template>
   <section class="state-panel" :class="variant" :role="computedRole">
+    <AppSpinner v-if="variant === 'loading'" class="state-spinner" />
     <component :is="headingTag" class="state-title">{{ title }}</component>
     <p v-if="description" class="state-desc">{{ description }}</p>
     <div v-if="$slots.default" class="state-actions">
@@ -42,7 +44,15 @@ const computedRole = computed(() => {
   text-align: center;
 }
 .state-panel.loading {
-  background: var(--bg);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 60dvh;
+  border: 0;
+  background: none;
+}
+.state-spinner {
+  margin-bottom: 16px;
 }
 .state-panel.error {
   border-color: var(--alert-red);

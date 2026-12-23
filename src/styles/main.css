@@ -29,6 +29,21 @@ textarea {
   }
 }
 
+/* 화면 낭독기만 읽는 글자 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* 누른 뒤 기다리는 버튼은 흐리게 하지 않고 점 3개(LoadingLabel)로 알린다 */
+button[aria-busy='true']:disabled {
+  opacity: 1 !important;
+}
+
 /* 화면 공통 */
 .bar {
   display: flex;

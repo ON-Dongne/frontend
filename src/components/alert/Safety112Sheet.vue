@@ -4,6 +4,7 @@ import { requestPermissionAndLocate } from '@/composables/useGeolocation'
 import { addressOf } from '@/utils/kakaoMap'
 import { clockTime, spokenDescription } from '@/utils/format'
 import ModalSheet from '@/components/common/ModalSheet.vue'
+import SkeletonBar from '@/components/skeleton/SkeletonBar.vue'
 import AppButton from '@/components/common/AppButton.vue'
 
 const props = defineProps({
@@ -125,7 +126,10 @@ function onTestCallClick() {
           <dt>지금 위치</dt>
           <dd class="addr">
             <span>
-              <template v-if="addrLoading">현재 위치를 확인하는 중…</template>
+              <template v-if="addrLoading">
+                <SkeletonBar :w="180" :h="18" />
+                <span class="sr-only" role="status">현재 위치를 확인하는 중</span>
+              </template>
               <template v-else-if="resolvedAddr">{{ resolvedAddr }}</template>
               <template v-else>위치 주소를 확인하지 못했어요</template>
             </span>

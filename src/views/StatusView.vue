@@ -17,6 +17,7 @@ import PersonPhoto from '@/components/alert/PersonPhoto.vue'
 import SearchJoinAction from '@/components/search/SearchJoinAction.vue'
 import ModalSheet from '@/components/common/ModalSheet.vue'
 import AppButton from '@/components/common/AppButton.vue'
+import StatusSkeleton from '@/components/skeleton/StatusSkeleton.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 
 const route = useRoute()
@@ -241,7 +242,7 @@ onBeforeUnmount(() => {
     <p>경보가 해제되면 이 기록도 지워요</p>
   </section>
 
-  <StatePanel v-if="loading" variant="loading" heading-tag="h1" title="불러오는 중…" />
+  <StatusSkeleton v-if="loading" :map-height="mapHeight" />
 
   <StatePanel
     v-else-if="loadError"

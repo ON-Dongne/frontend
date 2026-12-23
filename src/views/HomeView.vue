@@ -14,6 +14,8 @@ import { levelForRadius } from '@/utils/kakaoMap'
 import { personLabel, timeAgo } from '@/utils/format'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import AppButton from '@/components/common/AppButton.vue'
+import LoadingLabel from '@/components/common/LoadingLabel.vue'
+import HomeSkeleton from '@/components/skeleton/HomeSkeleton.vue'
 import AlertCard from '@/components/alert/AlertCard.vue'
 
 // 반경 선택은 마이페이지(F22, 001 범위 밖). 고르기 전에는 스토어 기본값 2km를 쓴다.
@@ -138,13 +140,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <template v-if="loading || failed">
+  <HomeSkeleton v-if="loading" />
+
+  <template v-else-if="failed">
     <h1 class="ttl">실종경보</h1>
-    <p v-if="loading" class="sub">불러오는 중…</p>
-    <template v-else>
-      <p class="sub">경보를 불러오지 못했어요.</p>
-      <AppButton variant="ghost" class="mt" @click="reload">다시 시도</AppButton>
-    </template>
+    <p class="sub">경보를 불러오지 못했어요.</p>
+    <AppButton variant="ghost" class="mt" @click="reload">다시 시도</AppButton>
   </template>
 
   <div v-else-if="nearby && !alerts.length" class="none">
@@ -198,8 +199,8 @@ onMounted(async () => {
     </div>
     <div v-else-if="asked" class="ask">
       <b>내 주변 경보만 볼까요?</b>
-      <button type="button" :disabled="locating" @click="turnOnLocation">
-        {{ locating ? '확인 중…' : '위치 켜기' }}
+      <button type="button" :disabled="locating" :aria-busy="locating" @click="turnOnLocation">
+        <LoadingLabel :loading="locating" text="위치를 확인하는 중">위치 켜기</LoadingLabel>
       </button>
       <p v-if="locateNote" role="status">{{ locateNote }}</p>
     </div>
@@ -209,7 +210,7 @@ onMounted(async () => {
     </section>
   </template>
 
-  <p v-if="!loading && !failed && !(nearby && !alerts.length)" class="guide">
+  <p v-if="loading || (!failed && !(nearby && !alerts.length))" class="guide">
     비슷한 사람을 보면 다가가지 말고<br />
     112에 알려 주세요
   </p>

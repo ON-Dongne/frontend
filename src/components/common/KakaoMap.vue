@@ -8,6 +8,7 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { loadKakaoMap, offsetMeters } from '@/utils/kakaoMap'
 import { CANVAS_TOKENS } from '@/styles/canvasTokens'
+import AppSpinner from './AppSpinner.vue'
 import MapPlaceholder from './MapPlaceholder.vue'
 
 const props = defineProps({
@@ -24,6 +25,7 @@ const emit = defineEmits(['select-zone', 'select-marker', 'pick', 'ready'])
 
 const el = ref(null)
 const failed = ref(false)
+const ready = ref(false)
 let kakao = null
 let map = null
 let drawn = [] // 지도에 올린 도형·오버레이 (다시 그릴 때 지운다)
@@ -142,6 +144,7 @@ onMounted(async () => {
     emit('pick', { lat: e.latLng.getLat(), lng: e.latLng.getLng() }),
   )
   draw()
+  ready.value = true
   emit('ready', { map, kakao })
 })
 
@@ -175,6 +178,7 @@ onBeforeUnmount(() => {
     <div ref="el" class="map"></div>
     <!-- 지도 위 레이어 자리. 기본 slot은 지도를 못 불러올 때 대체 화면으로만 쓴다 -->
     <slot name="layers" />
+    <div v-if="!ready" class="loading"><AppSpinner :size="32" label="지도를 불러오는 중" /></div>
     <span v-if="label" class="label">{{ label }}</span>
   </div>
 </template>
@@ -185,6 +189,14 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--map-bg);
+}
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
 }
 .map {
   width: 100%;
