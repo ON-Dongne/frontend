@@ -1,9 +1,17 @@
 <script setup>
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { useSearchStore } from '@/stores/search'
 
 const route = useRoute()
 const user = useUserStore()
+const search = useSearchStore()
+
+// 비탭 상세 화면에서 상단 "수색 중" 바가 뜰 때 본문 위쪽 공간을 비워 제목과 사진이 가리지 않게 한다
+const hasTopSearchBar = computed(
+  () => search.isSearching && !route.meta.tab && !route.meta.hideSearchToast,
+)
 
 const tabs = [
   { label: '홈', to: { name: 'home' } },
@@ -31,7 +39,7 @@ const tabs = [
         </button>
       </div>
     </header>
-    <main class="content" :class="{ 'has-tab': route.meta.tab }">
+    <main class="content" :class="{ 'has-tab': route.meta.tab, 'has-top-search': hasTopSearchBar }">
       <RouterView />
     </main>
     <nav v-if="route.meta.tab" class="tab" aria-label="하단 메뉴">
@@ -128,6 +136,9 @@ const tabs = [
 }
 .content {
   padding: 18px 18px 24px;
+}
+.content.has-top-search {
+  padding-top: calc(max(10px, env(safe-area-inset-top, 0px)) + 60px);
 }
 .content.has-tab {
   padding-bottom: calc(var(--bottom-nav-height) + 34px + env(safe-area-inset-bottom, 0px));
