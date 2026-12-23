@@ -39,6 +39,8 @@ const failed = ref(false)
 // 해제를 확인한 경보만 해제됐다고 말한다. 처음부터 없는 번호는 해제인지 알 수 없다
 const releasedHere = ref(false)
 const densityCells = ref([])
+// 실시간으로 받은 발길 횟수. 먼저 보낸 조회가 늦게 끝나 새 발길을 덮지 않게 한다
+let densityPushes = 0
 const mapCtx = shallowRef({ map: null, kakao: null })
 
 function onMapReady(ctx) {
@@ -49,6 +51,7 @@ function onMapReady(ctx) {
 }
 
 async function loadDensity(id, seq) {
+  const pushesBefore = densityPushes
   try {
     const res = await getAlertDensity(id, { suppressToast: true })
     if (!res) {
@@ -59,7 +62,8 @@ async function loadDensity(id, seq) {
       }
       return
     }
-    if (!isLatest(seq) || isEnded(id)) return
+    if (!isLatest(seq) || isEnded(id) || releasedInSearch(id)) return
+    if (densityPushes !== pushesBefore) return
     densityCells.value = Array.isArray(res.cells) ? res.cells : []
   } catch (err) {
     if (err?.status === 404 || err?.code === 'ALERT_NOT_FOUND') {
@@ -70,7 +74,7 @@ async function loadDensity(id, seq) {
       }
       return
     }
-    if (isLatest(seq)) densityCells.value = []
+    if (isLatest(seq) && densityPushes === pushesBefore) densityCells.value = []
   }
 }
 
@@ -80,6 +84,7 @@ const realtime = useRealtime({
   onEvent(msg) {
     if (!msg) return
     if (msg.type === 'DENSITY_UPDATED' && Number(msg.alertId) === Number(alert.value?.alertId)) {
+      densityPushes += 1
       densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
     }
     if (msg.type === 'ALERT_RELEASED' && Number(msg.alertId) === Number(alert.value?.alertId)) {
@@ -103,8 +108,13 @@ const realtime = useRealtime({
         realtime.stop()
         return
       }
+      const pushesBefore = densityPushes
       const res = await getAlertDensity(currentId, { suppressToast: true })
-      if (res && Number(alert.value?.alertId) === Number(currentId)) {
+      if (
+        res &&
+        Number(alert.value?.alertId) === Number(currentId) &&
+        densityPushes === pushesBefore
+      ) {
         densityCells.value = Array.isArray(res.cells) ? res.cells : []
       }
     } catch {
@@ -131,10 +141,10 @@ async function load() {
     alert.value = data
     releasedHere.value = true // 보던 경보가 뒤에 사라지면 해제된 것이다
     search.alertId = data.alertId
+    // 발길을 기다리는 동안에도 해제를 바로 받도록 로딩을 끝내고 실시간 연결부터 연다
+    loading.value = false
+    realtime.start()
     await loadDensity(data.alertId, seq)
-    if (isLatest(seq) && alert.value) {
-      realtime.start()
-    }
   } catch {
     if (isLatest(seq)) failed.value = true
   } finally {
@@ -145,7 +155,9 @@ watch(() => route.params.id, load, { immediate: true })
 
 // 이전 요청의 늦은 404나 수색 참여 중 확인한 해제도 현재 표시 중인 경보에 반영한다.
 watch(
-  () => alert.value != null && isEnded(alert.value.alertId),
+  () =>
+    alert.value != null &&
+    (isEnded(alert.value.alertId) || releasedInSearch(alert.value.alertId)),
   (ended) => {
     if (ended) {
       alert.value = null
