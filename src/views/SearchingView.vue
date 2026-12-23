@@ -2,11 +2,11 @@
 import { ref, shallowRef, markRaw, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAlert } from '@/api/alerts'
-import { getAlertDensity } from '@/api/density'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
 import { useSearchTracker } from '@/composables/useSearchTracker'
 import { useRealtime } from '@/composables/useRealtime'
+import { useRoadFootprints } from '@/composables/useRoadFootprints'
 import { nameText, durationText, metersText } from '@/utils/format'
 import { closeTo, goBack, goRoot, openScreen } from '@/utils/navigation'
 import { lastSeenCaption } from '@/utils/coordPrecision'
@@ -14,6 +14,8 @@ import KakaoMap from '@/components/common/KakaoMap.vue'
 import SearchPathLayer from '@/components/search/SearchPathLayer.vue'
 import DensityLayer from '@/components/search/DensityLayer.vue'
 import DensityLegend from '@/components/search/DensityLegend.vue'
+import MapAttribution from '@/components/search/MapAttribution.vue'
+import RoadFootprintLayer from '@/components/search/RoadFootprintLayer.vue'
 import ReportButton from '@/components/alert/ReportButton.vue'
 import Call112Button from '@/components/alert/Call112Button.vue'
 import PersonPhoto from '@/components/alert/PersonPhoto.vue'
@@ -36,7 +38,6 @@ const otherActiveAlertId = ref(null)
 const finishing = ref(false)
 const finishError = ref('')
 const confirmOpen = ref(false)
-const densityCells = ref([])
 // 카카오 지도 객체를 반응형 프록시로 감싸면 SDK 내부 쓰기가 감시를 다시 깨운다. 얕게 두고 원본으로 넘긴다
 const mapCtx = shallowRef({ map: null, kakao: null })
 
@@ -161,27 +162,19 @@ const svgSegments = computed(() => {
   )
 })
 
-async function fetchDensity(alertId) {
-  try {
-    const res = await getAlertDensity(alertId, { suppressToast: true })
-    if (!res) {
-      handleAlertReleasedLocally(alertId)
-      return
-    }
-    if (Number(alertId) === targetAlertId.value) {
-      densityCells.value = Array.isArray(res.cells) ? res.cells : []
-    }
-  } catch (err) {
-    if (err?.status === 404 || err?.code === 'ALERT_NOT_FOUND') {
-      handleAlertReleasedLocally(alertId)
-    }
-  }
-}
+const footprints = useRoadFootprints({
+  alert: () => search.alertSummary,
+  onGone: handleAlertReleasedLocally,
+})
+const { mode, roadStatus, cells, lines, offRoadCells, pieces, attribution } = footprints
+// 걸을 때는 내 둘레의 안 간 골목만 진하게 보인다. 이 위치를 서버로 따로 보내지 않는다
+const NEAR_M = 130
+const near = computed(() => search.currentCoords && { ...search.currentCoords, radiusM: NEAR_M })
 
 function handleAlertReleasedLocally(alertId) {
   search.handleAlertReleased(alertId)
   if (Number(alertId) === targetAlertId.value) {
-    densityCells.value = []
+    footprints.clear()
     releasedNotice.value = true
     finishError.value = ''
     realtime.stop()
@@ -193,9 +186,7 @@ const realtime = useRealtime({
   alertId: targetAlertId,
   onEvent(msg) {
     if (!msg) return
-    if (msg.type === 'DENSITY_UPDATED' && Number(msg.alertId) === targetAlertId.value) {
-      densityCells.value = Array.isArray(msg.cells) ? msg.cells : []
-    }
+    if (msg.type === 'DENSITY_UPDATED') footprints.apply(msg)
     if (msg.type === 'ALERT_RELEASED') {
       handleAlertReleasedLocally(msg.alertId)
     }
@@ -208,7 +199,7 @@ const realtime = useRealtime({
         handleAlertReleasedLocally(alertId)
         return
       }
-      await fetchDensity(alertId)
+      await footprints.reload()
     } catch {
       // 일시 통신 오류는 다음 폴링에서 재시도한다
     }
@@ -260,7 +251,7 @@ async function handleFinish() {
   const alertId = targetAlertId.value
   const remainingPoints = tracker.drainForFinish(sessionId)
   realtime.stop()
-  densityCells.value = []
+  footprints.clear()
   search.clearLiveState()
   search.setPendingFinish({ sessionId, alertId, points: remainingPoints })
   await runFinishRequest(sessionId, alertId, remainingPoints)
@@ -284,7 +275,7 @@ async function syncSearchingView() {
   syncError.value = ''
   otherActiveAlertId.value = null
   finishError.value = ''
-  densityCells.value = []
+  footprints.clear()
   const alertId = targetAlertId.value
   try {
     await user.restoreAuth()
@@ -357,7 +348,7 @@ async function syncSearchingView() {
 
     search.applyServerSession(active, alert)
     await tracker.ensureTracking(active, alert)
-    await fetchDensity(alertId)
+    await footprints.open(alertId)
     if (!releasedNotice.value) {
       realtime.start()
     }
@@ -388,7 +379,7 @@ watch(
   () => search.releasedAlertIds,
   (releasedSet) => {
     if (!loading.value && releasedSet?.has(targetAlertId.value)) {
-      densityCells.value = []
+      footprints.clear()
       releasedNotice.value = true
       finishError.value = ''
       realtime.stop()
@@ -537,13 +528,24 @@ onBeforeUnmount(() => {
         @ready="onMapReady"
       >
         <template #layers>
-          <DensityLayer
+          <RoadFootprintLayer
+            v-if="mode === 'ROADS'"
             :map="mapCtx.map"
             :kakao="mapCtx.kakao"
-            :cells="densityCells"
-            :show-legend="false"
+            :lines="lines"
+            :off-road-cells="offRoadCells"
+            :pieces="pieces"
+            :near="near"
+            :my-road="search.myRoad"
           />
-          <SearchPathLayer :map="mapCtx.map" :kakao="mapCtx.kakao" :segments="search.segments" />
+          <DensityLayer v-else :map="mapCtx.map" :kakao="mapCtx.kakao" :cells="cells" />
+          <SearchPathLayer
+            v-if="mode === 'CELLS' || !search.myRoad"
+            :map="mapCtx.map"
+            :kakao="mapCtx.kakao"
+            :segments="search.segments"
+          />
+          <MapAttribution :attribution="attribution" />
         </template>
         <svg viewBox="0 0 300 220" aria-hidden="true">
           <polyline
@@ -565,8 +567,12 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <b class="empty-road">색이 없는 길엔 아직 기록된 발길이 없어요</b>
-    <DensityLegend show-mine />
+    <DensityLegend
+      :mode="mode"
+      :road-status="roadStatus"
+      :show-off-road="offRoadCells.length > 0"
+      show-mine
+    />
 
     <p class="guide">비슷한 분을 봐도 다가가지 말고 알려 주세요</p>
     <div data-slot="report-112-actions">
@@ -686,14 +692,9 @@ onBeforeUnmount(() => {
 }
 .me {
   right: 14px;
-  bottom: 12px;
+  bottom: 28px;
   min-height: var(--tap);
   cursor: pointer;
-}
-.empty-road {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 14px;
 }
 .guide {
   margin: 10px 0 8px;

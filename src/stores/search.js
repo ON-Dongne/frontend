@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, shallowRef, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { getActiveSearch } from '@/api/searches'
 import { getAlert } from '@/api/alerts'
@@ -41,6 +41,8 @@ export const useSearchStore = defineStore('search', () => {
   const session = ref(null)
   const alertSummary = ref(null)
   const segments = ref([])
+  // 본인 길 { lines, loose }. 서버가 길에 맞추지 못하면 null이고 화면은 segments를 그린다 (008)
+  const myRoad = shallowRef(null)
   const currentCoords = ref(null)
   const poorAccuracy = ref(false)
   const lastAccuracyM = ref(null)
@@ -64,6 +66,7 @@ export const useSearchStore = defineStore('search', () => {
     }
     session.value = nextSession
     segments.value = Array.isArray(nextSession?.segments) ? nextSession.segments : []
+    myRoad.value = nextSession.myRoad ?? null
     if (nextSession?.alertId != null) {
       alertId.value = nextAlertId
     }
@@ -76,6 +79,7 @@ export const useSearchStore = defineStore('search', () => {
     if (!nextSession) {
       session.value = null
       segments.value = []
+      myRoad.value = null
       return
     }
     const nextAlertId = Number(nextSession.alertId)
@@ -84,6 +88,7 @@ export const useSearchStore = defineStore('search', () => {
     }
     session.value = nextSession
     segments.value = Array.isArray(nextSession.segments) ? nextSession.segments : segments.value
+    myRoad.value = nextSession.myRoad ?? null
     if (nextSession.alertId != null) {
       alertId.value = nextAlertId
     }
@@ -103,6 +108,7 @@ export const useSearchStore = defineStore('search', () => {
     if (Array.isArray(batchRes.segments)) {
       segments.value = batchRes.segments
     }
+    myRoad.value = batchRes.myRoad ?? null
   }
 
   function updateLivePosition(point) {
@@ -123,6 +129,7 @@ export const useSearchStore = defineStore('search', () => {
     session.value = null
     alertSummary.value = null
     segments.value = []
+    myRoad.value = null
     currentCoords.value = null
     poorAccuracy.value = false
     lastAccuracyM.value = null
@@ -325,6 +332,7 @@ export const useSearchStore = defineStore('search', () => {
     session,
     alertSummary,
     segments,
+    myRoad,
     currentCoords,
     poorAccuracy,
     lastAccuracyM,
