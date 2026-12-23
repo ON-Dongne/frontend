@@ -1,12 +1,13 @@
 <script setup>
 // 운영 도구. 시연하는 동안 볼 일이 적은 관리 기능을 모았다: 출처 상태(003 FR-022), 공개 전 확인(FR-010),
-// 목록에서 사라진 경보(FR-018b), 같은 사람 경보 묶기(FR-019a), 해제 이력(005 FR-020), 시연용 이웃 발길(004 FR-027)
+// 목록에서 사라진 경보(FR-018b), 같은 사람 경보 묶기(FR-019a), 해제 이력(005 FR-020), 시연용 이웃 발길(004 FR-027), 시연 휴대폰(007 FR-012)
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAdminAlertList, getAdminDashboard } from '@/api/admin'
 import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import SyncStatusPanel from '@/components/admin/SyncStatusPanel.vue'
 import SyntheticTracksPanel from '@/components/admin/SyntheticTracksPanel.vue'
+import DemoDevicePanel from '@/components/admin/DemoDevicePanel.vue'
 import PendingAlertReview from '@/components/admin/PendingAlertReview.vue'
 import HiddenAlertList from '@/components/admin/HiddenAlertList.vue'
 import IncidentLinkPanel from '@/components/admin/IncidentLinkPanel.vue'
@@ -121,6 +122,7 @@ onBeforeUnmount(() => {
         />
       </div>
       <div class="panel"><SyntheticTracksPanel :alerts="testAlerts" /></div>
+      <DemoDevicePanel />
     </aside>
 
     <section class="panel main">

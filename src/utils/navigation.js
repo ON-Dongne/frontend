@@ -69,3 +69,25 @@ export function openScreen(router, to) {
 export function closeTo(router, to) {
   return isPrevious(router, to) ? traverse(router, 1) : router.replace(to)
 }
+
+const fromPush = (alertId) => ({ path: `/alerts/${alertId}`, query: { from: 'push' } })
+
+/** 앱이 열려 있을 때 누른 알림의 경보를 연다. 보던 경보면 쌓지 않고 다시 불러온다 (007) */
+export function openFromPush(router, alertId) {
+  const to = fromPush(alertId)
+  return router.currentRoute.value.path === to.path ? router.replace(to) : router.push(to)
+}
+
+/**
+ * 알림으로 들어온 상세의 주소에서 표시를 지운다. 알림이 앱을 처음 연 것이면 밑에 홈을 깔아 뒤로 가면 홈이 나온다.
+ * 주소만 바꾸므로 홈을 그리거나 위치를 묻지 않는다
+ */
+export function settleFromPush(router, home) {
+  const { path, query } = router.currentRoute.value
+  const rest = { ...query }
+  delete rest.from
+  const to = { path, query: rest }
+  if (depth() > 0) return router.replace(to)
+  router.options.history.replace(router.resolve(home).fullPath)
+  return router.push(to)
+}

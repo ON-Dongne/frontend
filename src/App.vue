@@ -8,6 +8,7 @@ import { useToastStore } from '@/stores/toast'
 import { useSearchTracker } from '@/composables/useSearchTracker'
 import { takeStartAfterReload } from '@/utils/pendingAction'
 import { usePushAlerts } from '@/composables/usePushAlerts'
+import { openFromPush } from '@/utils/navigation'
 import ActiveSearchToast from '@/components/common/ActiveSearchToast.vue'
 import GlobalToast from '@/components/common/GlobalToast.vue'
 import LoginSheet from '@/components/common/LoginSheet.vue'
@@ -76,6 +77,13 @@ function onAlertReleasedEvent(e) {
   }
 }
 
+// 007 앱이 열려 있을 때 알림을 누르면 서비스 워커가 알려 준다. 수색 화면은 아래에 그대로 있다
+async function onWorkerMessage({ data }) {
+  if (data?.type !== 'OPEN_ALERT') return
+  await router.isReady()
+  await openFromPush(router, data.alertId)
+}
+
 onMounted(async () => {
   configureClientHooks({
     onUnauthorized: () => user.clearAuthFor401(),
@@ -83,6 +91,7 @@ onMounted(async () => {
   })
   window.addEventListener('ondongne:alert-released', onAlertReleasedEvent)
   window.addEventListener('online', recoverAuthAndSearch)
+  navigator.serviceWorker?.addEventListener('message', onWorkerMessage)
   syncOnOpen()
   await recoverAuthAndSearch()
 })
@@ -90,6 +99,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('ondongne:alert-released', onAlertReleasedEvent)
   window.removeEventListener('online', recoverAuthAndSearch)
+  navigator.serviceWorker?.removeEventListener('message', onWorkerMessage)
   stopAuthRetryTimer()
 })
 </script>

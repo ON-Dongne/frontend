@@ -18,7 +18,7 @@ import {
   timeAgo,
 } from '@/utils/format'
 import { markWords } from '@/utils/markWords'
-import { goBack, goRoot, openScreen } from '@/utils/navigation'
+import { goBack, goRoot, openScreen, settleFromPush } from '@/utils/navigation'
 import { PRECISION_TEXT, precisionBadge } from '@/utils/coordPrecision'
 import DetailSkeleton from '@/components/skeleton/DetailSkeleton.vue'
 import AppButton from '@/components/common/AppButton.vue'
@@ -135,7 +135,16 @@ async function load() {
     if (isLatest(seq)) loading.value = false
   }
 }
-watch(() => route.params.id, load, { immediate: true })
+watch(
+  () => [route.params.id, route.query.from],
+  ([id, from], [prevId] = []) => {
+    if (from === 'push') settleFromPush(router, { name: 'home' })
+    else if (id === prevId) return // 주소에서 알림 표시만 지웠다
+    if (id == null) return
+    load()
+  },
+  { immediate: true },
+)
 
 // 이전 요청의 늦은 404나 수색 참여 중 확인한 해제도 현재 표시 중인 경보에 반영한다.
 watch(

@@ -1,5 +1,5 @@
 <script setup>
-// 모의 경보 발령 (S-09, 001 US4). 실제 경보가 언제 올지 몰라 시연·개발용으로 만든다. 시민에게 알림을 보내지 않는다.
+// 모의 경보 발령 (S-09, 001 US4). 실제 경보가 언제 올지 몰라 시연·개발용으로 만든다. 알림은 시연 휴대폰에만 보낸다(007).
 // 착의는 서버가 원문에서 뽑아 원문과 대조한 값이라 이 화면에서 고칠 수 없다 (FR-011).
 import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import { createMockAlert, recreateSeed } from '@/api/admin'
@@ -456,7 +456,7 @@ onBeforeUnmount(stopPolling)
         <LoadingLabel :loading="sending" text="보내는 중">모의 경보 보내기</LoadingLabel>
       </button>
       <p class="sub foot">
-        시민 화면에는 TEST 표시가 붙어요. 알림은 보내지 않아요.
+        시민 화면에는 TEST 표시가 붙어요. 알림은 시연 휴대폰에만 보내요.
         <button type="button" class="clear" :disabled="sending" @click="reset">비우기</button>
       </p>
     </form>
