@@ -424,8 +424,15 @@ function mockReleaseError(alertId, reason) {
 
 // 005 해제 이력 (contracts/admin-release.md 3장). 목 모드에서는 이 화면에서 해제한 기록을 최근 순으로 돌려준다
 const RELEASE_HISTORY_MAX_SIZE = 100
+// 서버의 확인 파기 지연(ondongne.release.verify-delay)과 같다
+const MOCK_VERIFY_DELAY_MS = 30_000
 
 function mockReleaseHistory(page, size, purgeStatus) {
+  for (const r of mockReleases.values()) {
+    if (r.purgeStatus === 'VERIFYING' && Date.now() - Date.parse(r.releasedAt) >= MOCK_VERIFY_DELAY_MS) {
+      Object.assign(r, { purgeStatus: 'COMPLETED', completedAt: new Date().toISOString() })
+    }
+  }
   const all = [...mockReleases.values()]
     .filter((r) => !purgeStatus || r.purgeStatus === purgeStatus)
     .toSorted((a, b) => b.releasedAt.localeCompare(a.releasedAt) || b.releaseId - a.releaseId)
