@@ -184,7 +184,7 @@ onMounted(async () => {
       :level="levelForRadius(radiusKm)"
       :circle-km="radiusKm"
       :markers="markers"
-      :height="122"
+      :height="180"
       :label="`반경 ${radiusKm}km`"
       @select-marker="openDetail"
     />

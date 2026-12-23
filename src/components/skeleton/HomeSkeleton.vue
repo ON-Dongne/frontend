@@ -19,7 +19,7 @@ import SkeletonBar from './SkeletonBar.vue'
       </div>
       <SkeletonBar class="cta" :h="44" :r="14" />
     </div>
-    <SkeletonBar class="mt" :h="122" :r="16" />
+    <SkeletonBar class="mt" :h="180" :r="16" />
     <div class="others">
       <SkeletonBar :w="158" :h="17" />
       <SkeletonBar :w="56" :h="17" />
