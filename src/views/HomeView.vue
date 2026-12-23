@@ -160,7 +160,7 @@ onMounted(async () => {
     <!-- 알림 켜기가 함께 보일 때는 그쪽을 눈에 띄게 한다 -->
     <AppButton
       v-if="nationalCount !== 0"
-      :variant="pushState === 'OFF' ? 'ghost' : 'on'"
+      :variant="pushState === 'HIDDEN' || pushState === 'ON' ? 'on' : 'ghost'"
       @click="showNationwide(true)"
     >
       전국 경보 보기
